@@ -221,6 +221,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_filament_added_in_the_app_is_kept_on_this_computer_and_joins_the_catalogue() {
+        let temp = tempfile::tempdir().unwrap();
+        let dirs = toona_core::AppDirs::under(temp.path());
+        // A catalogue already downloaded, so nothing here goes to the network.
+        std::fs::create_dir_all(&dirs.cache_dir).unwrap();
+        let empty = json!({ "version": "test", "brands": [], "materials": [], "filaments": [], "variants": [], "sizes": [] });
+        let database = json!({
+            "version": "test",
+            "brands": [{ "id": "b", "name": "eSUN", "slug": "esun" }],
+            "materials": [],
+            "filaments": [{ "id": "f", "name": "PLA+", "slug": "pla_plus", "brand_id": "b", "material": "PLA", "material_id": null }],
+            "variants": [{ "id": "v", "name": "Black", "slug": "black", "filament_id": "f", "color_hex": "#000000", "color_hexes": [], "traits": {} }],
+            "sizes": [{ "variant_id": "v", "diameter": 1.75, "gtin": null }],
+        });
+        std::fs::write(dirs.cache_dir.join("open-filament-database.json"), database.to_string()).unwrap();
+        std::fs::write(dirs.cache_dir.join("toona-filaments.json"), empty.to_string()).unwrap();
+        let backend = Backend::new(dirs.clone());
+        let keys = |backend: &Backend| -> Vec<(String, bool)> {
+            let Ok(catalogue) = backend.catalogue(false) else { panic!("the catalogue did not load") };
+            catalogue.items.iter().map(|item| (item.key.clone(), item.added_by_you)).collect()
+        };
+        assert_eq!(keys(&backend), [("esun/PLA/pla_plus".to_string(), false)]);
+
+        let own = |name: &str, hex: &str| toona_core::OwnFilament {
+            brand: "esun".into(),
+            material: "petg".into(),
+            name: name.into(),
+            nozzle_min: Some(230.0),
+            nozzle_max: Some(250.0),
+            colours: vec![toona_core::OwnColour { name: "Black".into(), hex: Some(hex.into()) }],
+            ..toona_core::OwnFilament::default()
+        };
+        let Ok(key) = backend.add_own_filament(own("PETG HS", "#111111")) else { panic!("it was refused") };
+        assert_eq!(key, "esun/PETG/petg_hs");
+        assert_eq!(keys(&backend), [("esun/PETG/petg_hs".to_string(), true), ("esun/PLA/pla_plus".to_string(), false)]);
+
+        // One the catalogue already lists is pointed out, not added over.
+        let twin = toona_core::OwnFilament { brand: "ESUN".into(), material: "PLA".into(), name: "pla+".into(), ..toona_core::OwnFilament::default() };
+        let Err(refused) = backend.add_own_filament(twin) else { panic!("a filament the catalogue has was added again") };
+        assert_eq!(refused.kind, "listed");
+        let Err(empty_name) = backend.add_own_filament(own("  ", "#111111")) else { panic!("a filament with no name was added") };
+        assert!(empty_name.message.contains("name"));
+
+        // Adding the person's own again replaces it, and it is still there next time Toona opens.
+        assert!(backend.add_own_filament(own("PETG HS", "#222222")).is_ok());
+        let again = Backend::new(dirs.clone());
+        assert_eq!(keys(&again).len(), 2);
+        // It takes the catalogue's spelling of the brand, so the two are listed together.
+        let Ok(catalogue) = again.catalogue(false) else { panic!("the catalogue did not load") };
+        assert_eq!(catalogue.items.iter().map(|item| item.brand.as_str()).collect::<Vec<_>>(), ["eSUN", "eSUN"]);
+
+        assert!(again.remove_own_filament("esun/PETG/petg_hs").is_ok());
+        assert_eq!(keys(&again), [("esun/PLA/pla_plus".to_string(), false)]);
+    }
+
+    #[test]
     fn a_slicer_that_keeps_its_settings_elsewhere_can_be_pointed_out() {
         let temp = tempfile::tempdir().unwrap();
         let backend = Backend::new(toona_core::AppDirs::under(&temp.path().join("toona")));

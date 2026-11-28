@@ -39,6 +39,9 @@ interface Props {
   /** How Toona's own profile did on the chosen printer; null when that isn't known. */
   standard: Standard | null;
   onConfirmStandard: (outcome: "worked" | "problems") => void;
+  /** For a filament the person added themselves: offer it to everyone, or take it out. */
+  onSuggestOwn: () => void;
+  onRemoveOwn: () => void;
   onAddShared: (version: Shared) => void;
   onConfirm: (version: Shared, outcome: "worked" | "problems") => void;
   onHistory: (version: Shared) => void;
@@ -241,6 +244,17 @@ export function DetailPanel(props: Props) {
           </div>
           {detail.added_by_toona && (
             <div className="muted">Listed by Toona. The Open Filament Database doesn't have this one yet.</div>
+          )}
+          {detail.added_by_you && (
+            <div className="own-filament">
+              <span className="muted">Added by you. Only on this computer.</span>
+              <button type="button" className="linkish" onClick={props.onSuggestOwn}>
+                Offer it to everyone
+              </button>
+              <button type="button" className="linkish" onClick={props.onRemoveOwn}>
+                Remove
+              </button>
+            </div>
           )}
         </div>
 

@@ -63,6 +63,8 @@ interface Props {
   version: string | null;
   warning: string | null;
   refresh: () => void;
+  /** Opens the form for a filament the catalogue lacks, starting from what was typed. */
+  onAdd: (start: string) => void;
 }
 
 export function Browse(props: Props) {
@@ -266,6 +268,11 @@ export function Browse(props: Props) {
         )}
         <div className="spacer" />
         {!props.loading && !props.loadError && <div className="muted">{count}</div>}
+        {!props.loading && !props.loadError && !resin && (
+          <button type="button" className="pill small" onClick={() => props.onAdd("")}>
+            Add a filament
+          </button>
+        )}
       </div>
 
       {empty && (
@@ -275,6 +282,11 @@ export function Browse(props: Props) {
           {props.loadError && (
             <button type="button" className="pill" onClick={props.retry}>
               Try again
+            </button>
+          )}
+          {!props.loadError && !props.loading && !resin && (
+            <button type="button" className="pill" onClick={() => props.onAdd(query.trim())}>
+              Add it yourself
             </button>
           )}
         </div>

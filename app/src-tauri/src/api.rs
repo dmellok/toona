@@ -20,7 +20,7 @@ use toona_core::{
 };
 
 /// The slicers the window offers, in the order it prefers them when nothing was chosen.
-const SLICERS: &[SlicerKind] = &[SlicerKind::BambuStudio, SlicerKind::OrcaSlicer, SlicerKind::PrusaSlicer];
+const SLICERS: &[SlicerKind] = &SlicerKind::ALL;
 
 /// The catalogue is published daily; a cached copy is refreshed after this long.
 const CATALOGUE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -146,6 +146,8 @@ pub struct CardDto {
     pub discontinued: bool,
     /// Listed by Toona's maintainers, not yet by the Open Filament Database.
     pub added_by_toona: bool,
+    /// Added on this computer by the person using it.
+    pub added_by_you: bool,
     pub added: bool,
 }
 
@@ -242,6 +244,8 @@ pub struct DetailDto {
     pub discontinued: bool,
     /// Listed by Toona's maintainers, not yet by the Open Filament Database.
     pub added_by_toona: bool,
+    /// Added on this computer by the person using it.
+    pub added_by_you: bool,
     pub variants: Vec<VariantDto>,
     /// The filament name the slicer shows when it is added without a colour.
     pub alias: String,
@@ -512,9 +516,60 @@ impl Backend {
                 return Ok(catalogue.clone());
             }
         }
-        let catalogue = Arc::new(Catalogue::load(&self.dirs.cache_dir, refresh)?);
+        let mut loaded = Catalogue::load(&self.dirs.cache_dir, refresh)?;
+        loaded.add_own(self.own_filaments());
+        let catalogue = Arc::new(loaded);
         *cached = Some(catalogue.clone());
         Ok(catalogue)
+    }
+
+    fn own_filaments_path(&self) -> PathBuf {
+        self.dirs.data_dir.join("my-filaments.json")
+    }
+
+    /// The filaments the person added themselves. A file that can't be read counts as none.
+    fn own_filaments(&self) -> Vec<toona_core::OwnFilament> {
+        std::fs::read_to_string(self.own_filaments_path()).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    }
+
+    fn store_own_filaments(&self, own: &[toona_core::OwnFilament]) -> UiResult<()> {
+        let path = self.own_filaments_path();
+        std::fs::create_dir_all(&self.dirs.data_dir)
+            .and_then(|_| std::fs::write(&path, serde_json::to_string_pretty(own).unwrap_or_default()))
+            .map_err(|error| other(format!("Could not save the filament: {error}")))?;
+        // The catalogue in memory was put together without it.
+        *self.catalogue.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        Ok(())
+    }
+
+    /// Adds a filament the catalogue lacks, on this computer only, and answers its key.
+    /// Adding one of the person's own again replaces it.
+    pub fn add_own_filament(&self, mut filament: toona_core::OwnFilament) -> UiResult<String> {
+        filament.tidy().map_err(other)?;
+        let key = filament.key();
+        let catalogue = self.load_catalogue(Refresh::IfMissing)?;
+        if let Some(listed) = catalogue.has_like(&filament).filter(|listed| !listed.added_by_you) {
+            return Err(UiError { kind: "listed", message: format!("The catalogue already has {} {}. Look for it by name.", listed.brand, listed.name) });
+        }
+        let mut own = self.own_filaments();
+        own.retain(|each| each.key() != key);
+        own.push(filament);
+        self.store_own_filaments(&own)?;
+        Ok(key)
+    }
+
+    /// Takes one of the person's own filaments back out. Profiles already added to a slicer stay there.
+    pub fn remove_own_filament(&self, key: &str) -> UiResult<()> {
+        let mut own = self.own_filaments();
+        own.retain(|each| each.key() != key);
+        self.store_own_filaments(&own)
+    }
+
+    /// Offers one of the person's own filaments to everyone. A maintainer looks at it before it is listed.
+    pub fn suggest_own_filament(&self, key: &str) -> UiResult<String> {
+        let own = self.own_filaments();
+        let filament = own.iter().find(|each| each.key() == key).ok_or_else(|| other("That filament is not one you added."))?;
+        self.community.suggest_filament(filament)
     }
 
     pub(crate) fn data_dir(&self) -> &std::path::Path {
@@ -646,6 +701,7 @@ impl Backend {
                     stripes,
                     discontinued: filament.discontinued,
                     added_by_toona: filament.added_by_toona,
+                    added_by_you: filament.added_by_you,
                     added: manifest.profiles.iter().any(|p| p.slicer == slicer && p.catalogue_key == filament.key),
                 }
             })
@@ -776,6 +832,7 @@ impl Backend {
             traits: filament.traits.iter().cloned().collect(),
             discontinued: filament.discontinued,
             added_by_toona: filament.added_by_toona,
+            added_by_you: filament.added_by_you,
             variants: filament
                 .variants
                 .iter()

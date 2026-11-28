@@ -56,6 +56,21 @@ async fn reset_slicer_folder(backend: Shared<'_>, id: String) -> UiResult<api::S
 }
 
 #[tauri::command]
+async fn add_own_filament(backend: Shared<'_>, filament: toona_core::OwnFilament) -> UiResult<String> {
+    blocking(&backend, move |b| b.add_own_filament(filament)).await
+}
+
+#[tauri::command]
+async fn remove_own_filament(backend: Shared<'_>, key: String) -> UiResult<()> {
+    blocking(&backend, move |b| b.remove_own_filament(&key)).await
+}
+
+#[tauri::command]
+async fn suggest_own_filament(backend: Shared<'_>, key: String) -> UiResult<String> {
+    blocking(&backend, move |b| b.suggest_own_filament(&key)).await
+}
+
+#[tauri::command]
 async fn catalogue(backend: Shared<'_>, refresh: bool) -> UiResult<api::CatalogueDto> {
     blocking(&backend, move |b| b.catalogue(refresh)).await
 }
@@ -328,6 +343,9 @@ pub fn run() {
             set_slicer,
             choose_slicer_folder,
             reset_slicer_folder,
+            add_own_filament,
+            remove_own_filament,
+            suggest_own_filament,
             catalogue,
             detail,
             install,

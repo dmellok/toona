@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowCircleUp, CheckCircle, CloudArrowUp, GithubLogo, Warning } from "@phosphor-icons/react";
-import { api, type Backup, type Card, type Prefs, type Shared, type Update, type User } from "./api";
+import { api, type Backup, type Card, type OwnFilament, type Prefs, type Shared, type Update, type User } from "./api";
+import { AddFilament } from "./AddFilament";
 import { Tree, versionNodes } from "./Tree";
 import { swatchStyle } from "./colour";
 
@@ -27,6 +28,9 @@ export type Sheet =
   | { kind: "updating"; version: string }
   | { kind: "current"; version: string }
   | { kind: "find-slicer"; name: string; folder: string; found: boolean; choose: () => void; reset: (() => void) | null }
+  | { kind: "add-filament"; materials: string[]; start: string; save: (filament: OwnFilament) => Promise<void> }
+  | { kind: "suggested"; label: string; state: string }
+  | { kind: "remove-own"; label: string; confirm: () => void }
   | { kind: "error"; message: string };
 
 interface Props {
@@ -51,7 +55,7 @@ function size(bytes: number): string {
 export function Sheets({ sheet, studioName, slicerId, close }: Props) {
   const prusa = slicerId === "prusa-slicer";
   // The account a slicer syncs filaments with.
-  const account = slicerId === "orca-slicer" ? "Orca Cloud" : "Bambu";
+  const account = { "orca-slicer": "Orca Cloud", "creality-print": "Creality Cloud", "flash-studio": "Flashforge" }[slicerId] ?? "Bambu";
   const [dontAsk, setDontAsk] = useState(false);
   const [note, setNote] = useState("");
   const [query, setQuery] = useState("");
@@ -263,6 +267,51 @@ export function Sheets({ sheet, studioName, slicerId, close }: Props) {
             )}
             <button type="button" className="go" autoFocus onClick={close}>
               Done
+            </button>
+          </div>
+        </>
+      );
+      break;
+
+    case "add-filament":
+      body = <AddFilament materials={sheet.materials} start={sheet.start} save={sheet.save} close={close} />;
+      break;
+
+    case "suggested":
+      body = (
+        <>
+          <div className="ok-icon">
+            <CheckCircle size={32} aria-hidden />
+          </div>
+          <h2 id="sheet-title">{sheet.state === "listed" ? "Already listed" : "Thanks, it's been sent"}</h2>
+          <p>
+            {sheet.state === "listed"
+              ? `${sheet.label} is in Toona's list already. It will show for everyone the next time their catalogue refreshes.`
+              : `${sheet.label} is waiting for one of Toona's maintainers to look it over. Once listed, everyone gets it. Yours keeps working in the meantime.`}
+          </p>
+          <div className="sheet-buttons">
+            <button type="button" className="go" autoFocus onClick={close}>
+              Done
+            </button>
+          </div>
+        </>
+      );
+      break;
+
+    case "remove-own":
+      body = (
+        <>
+          <h2 id="sheet-title">Remove the filament you added?</h2>
+          <p>
+            <strong>{sheet.label}</strong> will leave Toona's list on this computer. Profiles you already added to{" "}
+            {studioName} from it stay there.
+          </p>
+          <div className="sheet-buttons">
+            <button type="button" autoFocus onClick={close}>
+              Cancel
+            </button>
+            <button type="button" className="go" onClick={sheet.confirm}>
+              Remove
             </button>
           </div>
         </>

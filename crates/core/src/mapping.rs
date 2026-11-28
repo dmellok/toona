@@ -134,6 +134,9 @@ pub enum BaseSource {
     VendorTuned,
     /// The slicer's generic preset for the material: a starting point only.
     Generic,
+    /// Another filament of the same material, where the slicer has no generic preset
+    /// for this printer and nozzle: the nearest thing to a starting point.
+    SameMaterial,
 }
 
 impl BaseSource {
@@ -142,6 +145,7 @@ impl BaseSource {
             Self::Explicit => "chosen base",
             Self::VendorTuned => "vendor-tuned preset",
             Self::Generic => "generic starting point",
+            Self::SameMaterial => "nearest of the same material",
         }
     }
 }
@@ -211,14 +215,25 @@ pub fn choose_base(
         Family::Bambu => base_candidates(filament),
         Family::Prusa => prusa_base_candidates(filament),
     };
-    candidates
-        .into_iter()
-        .find_map(|alias| library.filament_by_alias(alias, printer))
-        .map(|preset| BaseChoice { preset: preset.to_string(), source: BaseSource::Generic })
-        .ok_or_else(|| Error::NoBaseProfile {
-            material: filament.material.clone(),
-            printer: printer.to_string(),
+    if let Some(preset) = candidates.into_iter().find_map(|alias| library.filament_by_alias(alias, printer)) {
+        return Ok(BaseChoice { preset: preset.to_string(), source: BaseSource::Generic });
+    }
+
+    // Some printer makers ship a handful of presets for their less common nozzles and no
+    // generic ones. A preset of the same material is still a far better start than none:
+    // the plainest-named one, which tends to be the maker's ordinary filament.
+    let mut same_material: Vec<&str> = for_printer
+        .iter()
+        .copied()
+        .filter(|name| {
+            library.resolve_filament(name).is_ok_and(|resolved| resolved.first_string("filament_type").is_some_and(|kind| kind.eq_ignore_ascii_case(&filament.material)))
         })
+        .collect();
+    same_material.sort_by_key(|name| (preset_alias(name).len(), *name));
+    same_material
+        .first()
+        .map(|preset| BaseChoice { preset: preset.to_string(), source: BaseSource::SameMaterial })
+        .ok_or_else(|| Error::NoBaseProfile { material: filament.material.clone(), printer: printer.to_string() })
 }
 
 /// Builds the profile for one filament on one printer preset. The result is validated.

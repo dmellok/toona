@@ -18,7 +18,7 @@ pub mod slicer;
 pub mod system;
 pub mod tuned;
 
-pub use catalogue::{BarcodeMatch, Catalogue, CatalogueFilament, MaterialClass, Refresh, SearchFilter, Variant};
+pub use catalogue::{BarcodeMatch, Catalogue, CatalogueFilament, MaterialClass, OwnColour, OwnFilament, Refresh, SearchFilter, Variant};
 pub use convert::{convert_inherited, convert_inherited_with_recipes, ConvertRequest};
 pub use error::{Error, Result};
 pub use install::{AppDirs, Backup, InstallOptions, InstallReport, InstalledProfile, Manifest, PlannedProfile, UninstallReport};

@@ -5,7 +5,7 @@
 <h1 align="center">Toona</h1>
 
 <p align="center">
-  <strong>Add third-party filaments to Bambu Studio, OrcaSlicer and PrusaSlicer.</strong><br>
+  <strong>Add third-party filaments to Bambu Studio, OrcaSlicer, Creality Print, Flash Studio and PrusaSlicer.</strong><br>
   Pick a filament, pick your printer, and it shows up in the slicer.
 </p>
 
@@ -35,6 +35,7 @@ Toona looks for each slicer's settings in the usual place for your system. If yo
 
 - Browses the catalogue by brand, material and name, or by scanning a spool's barcode.
 - Builds each profile on one of the slicer's own presets and changes only what the filament needs, so you can see every setting that differs and why.
+- Lets you add a filament the catalogue doesn't have yourself, from what the spool's label says, and offer it to everyone if you like.
 - Backs up before it writes, and refuses to write while the slicer is open.
 - Lists what it added, lets you edit or remove it, and repairs profiles that were imported in a form Bambu Studio hides.
 - Shows how each profile printed for other people on your printer and nozzle, and with a GitHub sign-in lets you say how it went for you.
@@ -56,6 +57,10 @@ The In Studio view (In PrusaSlicer, when that is the slicer chosen) lists what T
 ## OrcaSlicer
 
 OrcaSlicer takes the same kind of profile as Bambu Studio, and Toona reads the built-in presets of every printer vendor OrcaSlicer has set up, not only Bambu Lab's. Where OrcaSlicer's own filament library already has a preset for a brand's filament, the profile is built on that one. It works with OrcaSlicer 2.5. Printers you made yourself in OrcaSlicer are listed too, from 0.6.1: one created from scratch gets the filaments in OrcaSlicer's shared library, and one made by changing a built-in printer also gets what that printer does. That part is new, so a report of how it went on your printer is welcome. Syncing with Orca Cloud has not been tried.
+
+## Creality Print and Flash Studio
+
+Both are built on OrcaSlicer, and Toona treats them the same way: it reads the printers each has set up and builds profiles on their own presets. This is new in 0.6.4 and tried on a Mac with Creality Print 7.3 (a K1C) and Flash Studio (an AD5X). Whether an added filament also shows in the printer's own filament system, such as Creality's CFS, has not been tried. A report of how it went is welcome.
 
 ## PrusaSlicer
 

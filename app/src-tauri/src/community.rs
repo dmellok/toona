@@ -376,6 +376,14 @@ impl Community {
         Self::parse(self.expect("POST", &Self::standard_path(key), Some(body))?)
     }
 
+    /// Offers a filament the person added to everyone. Answers where it stands:
+    /// `waiting` for a maintainer, or `listed` already.
+    pub fn suggest_filament(&self, filament: &toona_core::OwnFilament) -> UiResult<String> {
+        let body = serde_json::to_value(filament).map_err(|error| UiError { kind: "other", message: error.to_string() })?;
+        let answer = self.expect("POST", "/catalogue/suggestions", Some(body))?;
+        Ok(answer.get("state").and_then(Value::as_str).unwrap_or("waiting").to_string())
+    }
+
     pub fn version(&self, id: u64) -> UiResult<Version> {
         Self::parse(self.expect("GET", &format!("/versions/{id}"), None)?)
     }

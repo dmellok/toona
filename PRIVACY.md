@@ -22,6 +22,7 @@ Signing in is optional and only needed to share a profile or rate one. It uses y
 - Toona's server receives from GitHub, and keeps: your GitHub account number, username, display name, picture address and the date the account was created. It does not ask for or receive your email address, and it has no access to your repositories.
 - The GitHub token is used once, to read those details, and is not kept. The server stores only a scrambled form (a hash) of the session it gives your copy of Toona.
 - **A profile you share** is public: its settings, your note, the printer, nozzle and slicer it was made for, and your GitHub username.
+- **A filament you offer to everyone.** A filament you add yourself stays on your computer. If you choose "Offer it to everyone", its brand, material, name, colours and temperatures are sent with your account, and a maintainer looks at it before it is listed. Your username is kept with it as its source.
 - **A rating you give** records whether it worked, the printer and nozzle, and your account. Other people see the totals.
 
 Sign out at any time from the account menu in Toona.

@@ -607,6 +607,58 @@ export default function App() {
     }
   }, [community, inStudio, printers]);
 
+  /** Opens the form for a filament the catalogue lacks. Once saved, its page opens ready to add. */
+  const addOwnFilament = (start: string) => {
+    const counts = new Map<string, number>();
+    for (const item of items) if (!item.resin) counts.set(item.material, (counts.get(item.material) ?? 0) + 1);
+    const materials = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+    setSheet({
+      kind: "add-filament",
+      materials,
+      start,
+      save: async (filament) => {
+        const key = await api.addOwnFilament(filament).catch((raw) => Promise.reject(asUiError(raw)));
+        setCatalogue(await api.catalogue(false));
+        setSheet(null);
+        setSelectedKey(key);
+        setDetailOpen(true);
+      },
+    });
+  };
+
+  // `signedIn` is passed when this continues straight after signing in, as with sharing.
+  const suggestOwnFilament = async (signedIn = user !== null) => {
+    if (!detail) return;
+    if (!signedIn) return void signIn(() => suggestOwnFilament(true));
+    try {
+      const state = await api.suggestOwnFilament(detail.key);
+      setSheet({ kind: "suggested", label: `${detail.brand} ${detail.name}`, state });
+    } catch (raw) {
+      setSheet({ kind: "error", message: asUiError(raw).message });
+    }
+  };
+
+  const removeOwnFilament = () => {
+    if (!detail) return;
+    const key = detail.key;
+    setSheet({
+      kind: "remove-own",
+      label: `${detail.brand} ${detail.name}`,
+      confirm: () => {
+        api
+          .removeOwnFilament(key)
+          .then(() => api.catalogue(false))
+          .then((next) => {
+            setCatalogue(next);
+            setSelectedKey(null);
+            setDetailOpen(false);
+            setSheet(null);
+          })
+          .catch((raw) => setSheet({ kind: "error", message: asUiError(raw).message }));
+      },
+    });
+  };
+
   const selectFromBarcode = (key: string, variantName: string) => {
     setSelectedKey(key);
     setDetailOpen(true);
@@ -803,6 +855,7 @@ export default function App() {
             version={catalogue?.version ?? null}
             warning={catalogue?.warning ?? null}
             refresh={() => loadCatalogue(true)}
+            onAdd={addOwnFilament}
           />
           {detail && (
             <DetailPanel
@@ -863,6 +916,8 @@ export default function App() {
               signedIn={user !== null}
               standard={standard.key === detail.key ? standard.score : null}
               onConfirmStandard={confirmStandard}
+              onSuggestOwn={() => void suggestOwnFilament()}
+              onRemoveOwn={removeOwnFilament}
               onAddShared={addShared}
               onConfirm={confirmShared}
               onHistory={showHistory}

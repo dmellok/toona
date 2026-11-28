@@ -18,6 +18,10 @@ pub enum SlicerKind {
     BambuStudio,
     /// Same profile family as Bambu Studio, with system presets from every vendor.
     OrcaSlicer,
+    /// Creality's slicer, built on OrcaSlicer. Its settings folder carries its version.
+    CrealityPrint,
+    /// Flashforge's slicer, built on OrcaSlicer and once named Orca-Flashforge.
+    FlashStudio,
     PrusaSlicer,
 }
 
@@ -54,29 +58,59 @@ impl SlicerKind {
         match self {
             Self::BambuStudio => "Bambu Studio",
             Self::OrcaSlicer => "OrcaSlicer",
+            Self::CrealityPrint => "Creality Print",
+            Self::FlashStudio => "Flash Studio",
             Self::PrusaSlicer => "PrusaSlicer",
         }
     }
 
     pub fn family(self) -> Family {
         match self {
-            Self::BambuStudio | Self::OrcaSlicer => Family::Bambu,
+            Self::BambuStudio | Self::OrcaSlicer | Self::CrealityPrint | Self::FlashStudio => Family::Bambu,
             Self::PrusaSlicer => Family::Prusa,
         }
     }
 
+    /// Every slicer, in the order they are offered.
+    pub const ALL: [Self; 5] = [Self::BambuStudio, Self::OrcaSlicer, Self::CrealityPrint, Self::FlashStudio, Self::PrusaSlicer];
+
     /// The slicer with this [`SlicerKind::id`].
     pub fn from_id(id: &str) -> Option<Self> {
-        [Self::BambuStudio, Self::OrcaSlicer, Self::PrusaSlicer].into_iter().find(|kind| kind.id() == id)
+        Self::ALL.into_iter().find(|kind| kind.id() == id)
     }
 
-    /// Folder name under the OS config directory, also the stem of the `.conf` file.
+    /// OrcaSlicer and the slicers built on it: system presets from many printer makers,
+    /// filaments any printer may use, and printers people make themselves.
+    pub fn is_orca(self) -> bool {
+        matches!(self, Self::OrcaSlicer | Self::CrealityPrint | Self::FlashStudio)
+    }
+
+    /// Where the settings folder is, under the OS config directory.
     pub fn folder_name(self) -> &'static str {
         match self {
             Self::BambuStudio => "BambuStudio",
             Self::OrcaSlicer => "OrcaSlicer",
+            // Inside it is a folder per version, such as `7.3`, which holds the settings.
+            Self::CrealityPrint => "Creality/Creality Print",
+            Self::FlashStudio => "Orca-Flashforge",
             Self::PrusaSlicer => "PrusaSlicer",
         }
+    }
+
+    /// The slicer's own settings file inside its settings folder.
+    pub fn conf_file(self) -> &'static str {
+        match self {
+            Self::BambuStudio => "BambuStudio.conf",
+            Self::OrcaSlicer => "OrcaSlicer.conf",
+            Self::CrealityPrint => "Creality.conf",
+            Self::FlashStudio => "Orca-Flashforge.conf",
+            Self::PrusaSlicer => "PrusaSlicer.ini",
+        }
+    }
+
+    /// The settings folder is one of several inside [`SlicerKind::folder_name`], named for the version.
+    fn versioned(self) -> bool {
+        self == Self::CrealityPrint
     }
 
     /// Stable identifier used in the install manifest.
@@ -84,16 +118,20 @@ impl SlicerKind {
         match self {
             Self::BambuStudio => "bambu-studio",
             Self::OrcaSlicer => "orca-slicer",
+            Self::CrealityPrint => "creality-print",
+            Self::FlashStudio => "flash-studio",
             Self::PrusaSlicer => "prusa-slicer",
         }
     }
 
-    /// The application id its Flatpak is published under, which names its folder in `~/.var/app`.
-    fn flatpak_id(self) -> &'static str {
+    /// The application id its Flatpak is published under, which names its folder in
+    /// `~/.var/app`. None for a slicer with no Flatpak.
+    fn flatpak_id(self) -> Option<&'static str> {
         match self {
-            Self::BambuStudio => "com.bambulab.BambuStudio",
-            Self::OrcaSlicer => "io.github.softfever.OrcaSlicer",
-            Self::PrusaSlicer => "com.prusa3d.PrusaSlicer",
+            Self::BambuStudio => Some("com.bambulab.BambuStudio"),
+            Self::OrcaSlicer => Some("io.github.softfever.OrcaSlicer"),
+            Self::PrusaSlicer => Some("com.prusa3d.PrusaSlicer"),
+            Self::CrealityPrint | Self::FlashStudio => None,
         }
     }
 
@@ -102,6 +140,8 @@ impl SlicerKind {
         match self {
             Self::BambuStudio => &["bambustudio", "bambu-studio", "bambu studio"],
             Self::OrcaSlicer => &["orcaslicer", "orca-slicer", "orca slicer"],
+            Self::CrealityPrint => &["crealityprint", "creality print", "creality_print", "creality-print"],
+            Self::FlashStudio => &["flash studio", "flashstudio", "flash-studio", "orca-flashforge", "orca_flashforge"],
             Self::PrusaSlicer => &["prusaslicer", "prusa-slicer", "prusa slicer"],
         }
     }
@@ -221,13 +261,33 @@ impl Slicer {
     pub fn detect(kind: SlicerKind) -> Result<Self> {
         let base = directories::BaseDirs::new()
             .ok_or_else(|| Error::Other("could not determine the home directory".into()))?;
-        let standard = Self::at(kind, base.config_dir().join(kind.folder_name()));
-        if standard.is_ok() || !cfg!(target_os = "linux") {
+        let standard = Self::under(kind, &base.config_dir().join(kind.folder_name()));
+        let Some(flatpak_id) = kind.flatpak_id().filter(|_| standard.is_err() && cfg!(target_os = "linux")) else {
             return standard;
-        }
-        let flatpak = base.home_dir().join(".var/app").join(kind.flatpak_id()).join("config").join(kind.folder_name());
+        };
+        let flatpak = base.home_dir().join(".var/app").join(flatpak_id).join("config").join(kind.folder_name());
         // Report the standard place when neither is there: it is where people look first.
         Self::at(kind, flatpak).or(standard)
+    }
+
+    /// The settings folder at `folder`, or for a slicer that keeps one per version, the
+    /// newest of those inside it.
+    fn under(kind: SlicerKind, folder: &Path) -> Result<Self> {
+        if !kind.versioned() {
+            return Self::at(kind, folder);
+        }
+        let version = |path: &Path| -> Vec<u32> {
+            let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            name.split('.').map(|part| part.parse().unwrap_or(0)).collect()
+        };
+        let mut versions: Vec<PathBuf> = fs::read_dir(folder)
+            .map(|entries| entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect())
+            .unwrap_or_default();
+        versions.sort_by_key(|path| std::cmp::Reverse(version(path)));
+        versions
+            .into_iter()
+            .find_map(|path| Self::at(kind, path).ok())
+            .ok_or_else(|| Error::SlicerNotFound { slicer: kind.display_name(), path: folder.to_path_buf() })
     }
 
     /// The standard place [`Slicer::detect`] looks first, whether or not the slicer is there.
@@ -243,7 +303,7 @@ impl Slicer {
         [Some(picked.to_path_buf()), Some(named), above]
             .into_iter()
             .flatten()
-            .find_map(|folder| Self::at(kind, folder).ok())
+            .find_map(|folder| Self::at(kind, &folder).or_else(|_| Self::under(kind, &folder)).ok())
             .ok_or_else(|| Error::SlicerNotFound { slicer: kind.display_name(), path: picked.to_path_buf() })
     }
 
@@ -254,18 +314,24 @@ impl Slicer {
             Family::Bambu => config_dir.join("system"),
             Family::Prusa => config_dir.join("PrusaSlicer.ini"),
         };
-        if !marker.exists() {
+        // The slicers built on OrcaSlicer all have a `system` folder, so each is also told
+        // by its own settings file: one's folder is not another's.
+        let own = kind.family() == Family::Prusa || !config_dir.join("system").exists() || Self::conf_belongs(kind, &config_dir);
+        if !marker.exists() || !own {
             return Err(Error::SlicerNotFound { slicer: kind.display_name(), path: config_dir });
         }
         Ok(Self { kind, config_dir })
     }
 
     pub fn conf_path(&self) -> PathBuf {
-        let extension = match self.kind.family() {
-            Family::Bambu => "conf",
-            Family::Prusa => "ini",
-        };
-        self.config_dir.join(format!("{}.{extension}", self.kind.folder_name()))
+        self.config_dir.join(self.kind.conf_file())
+    }
+
+    /// Whether a folder with a `system` folder in it is this slicer's and not a relative's.
+    /// A folder with no settings file from any of them yet is taken on trust.
+    fn conf_belongs(kind: SlicerKind, config_dir: &Path) -> bool {
+        let has = |other: SlicerKind| config_dir.join(other.conf_file()).exists();
+        has(kind) || !SlicerKind::ALL.into_iter().any(has)
     }
 
     pub fn conf(&self) -> Result<AppConf> {
@@ -284,7 +350,7 @@ impl Slicer {
 
     pub fn system_library(&self) -> Result<SystemLibrary> {
         match self.kind.family() {
-            Family::Bambu if self.kind == SlicerKind::OrcaSlicer => {
+            Family::Bambu if self.kind.is_orca() => {
                 SystemLibrary::load_orca(&self.config_dir.join("system"), Some(&self.user_machine_dir()))
             }
             Family::Bambu => SystemLibrary::load(&self.system_vendor_dir()),
@@ -308,7 +374,7 @@ impl Slicer {
             Family::Prusa => &["vendor", "printer"],
         };
         let mut folders: Vec<PathBuf> = folders.iter().map(|folder| self.config_dir.join(folder)).collect();
-        if self.kind == SlicerKind::OrcaSlicer {
+        if self.kind.is_orca() {
             // And of what OrcaSlicer's are: a printer made with "Create Printer" is kept in `base`.
             let machines = self.user_machine_dir();
             folders.extend([machines.join("base"), machines]);
@@ -470,5 +536,39 @@ mod tests {
         }
         // One slicer's folder is not another's.
         assert!(Slicer::in_folder(SlicerKind::PrusaSlicer, &orca).is_err());
+    }
+
+    #[test]
+    fn slicers_built_on_orcaslicer_are_told_apart_and_creality_print_is_found_by_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = |path: &Path, conf: &str| {
+            fs::create_dir_all(path.join("system")).unwrap();
+            fs::write(path.join(conf), "{}").unwrap();
+        };
+        // Creality Print keeps a settings folder per version; the newest one counts,
+        // by number and not by spelling, and a folder left without settings is passed over.
+        let creality = temp.path().join("Creality").join("Creality Print");
+        folder(&creality.join("6.0"), "Creality.conf");
+        folder(&creality.join("7.3"), "Creality.conf");
+        folder(&creality.join("7.10"), "Creality.conf");
+        fs::create_dir_all(creality.join("8.0")).unwrap();
+        for picked in [creality.clone(), creality.join("7.10"), creality.join("7.10").join("user")] {
+            let found = Slicer::in_folder(SlicerKind::CrealityPrint, &picked).unwrap();
+            assert_eq!(found.config_dir, creality.join("7.10"), "picked {}", picked.display());
+        }
+        assert_eq!(Slicer::in_folder(SlicerKind::CrealityPrint, &creality.join("6.0")).unwrap().config_dir, creality.join("6.0"));
+        assert_eq!(Slicer::at(SlicerKind::CrealityPrint, creality.join("7.3")).unwrap().conf_path(), creality.join("7.3").join("Creality.conf"));
+
+        let flash = temp.path().join("Orca-Flashforge");
+        folder(&flash, "Orca-Flashforge.conf");
+        assert_eq!(Slicer::in_folder(SlicerKind::FlashStudio, &flash).unwrap().conf_path(), flash.join("Orca-Flashforge.conf"));
+
+        // They all have a `system` folder, so each is known by its own settings file.
+        assert!(Slicer::in_folder(SlicerKind::OrcaSlicer, &flash).is_err());
+        assert!(Slicer::in_folder(SlicerKind::FlashStudio, &creality.join("7.3")).is_err());
+        assert!(Slicer::in_folder(SlicerKind::BambuStudio, &creality).is_err());
+        assert!(SlicerKind::CrealityPrint.is_orca() && SlicerKind::FlashStudio.is_orca() && !SlicerKind::BambuStudio.is_orca());
+        assert_eq!(SlicerKind::from_id("creality-print"), Some(SlicerKind::CrealityPrint));
+        assert_eq!(SlicerKind::from_id("flash-studio"), Some(SlicerKind::FlashStudio));
     }
 }

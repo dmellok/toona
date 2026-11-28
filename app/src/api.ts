@@ -24,6 +24,20 @@ export interface SlicerChoice {
   chosen: boolean;
 }
 
+/** A filament someone adds themselves because the catalogue lacks it. */
+export interface OwnFilament {
+  brand: string;
+  material: string;
+  name: string;
+  nozzle_min: number | null;
+  nozzle_max: number | null;
+  bed_min: number | null;
+  bed_max: number | null;
+  density: number | null;
+  max_volumetric_speed: number | null;
+  colours: { name: string; hex: string | null }[];
+}
+
 export interface Status {
   slicer: string;
   /** Which of `slicers` is being worked with. */
@@ -48,6 +62,8 @@ export interface Card {
   discontinued: boolean;
   /** Listed by Toona's maintainers, not yet by the Open Filament Database. */
   added_by_toona?: boolean;
+  /** Added on this computer by the person using it. */
+  added_by_you?: boolean;
   added: boolean;
 }
 
@@ -107,6 +123,8 @@ export interface Detail {
   discontinued: boolean;
   /** Listed by Toona's maintainers, not yet by the Open Filament Database. */
   added_by_toona?: boolean;
+  /** Added on this computer by the person using it. */
+  added_by_you?: boolean;
   variants: Variant[];
   /** The filament name the slicer shows when it is added without a colour. */
   alias: string;
@@ -497,6 +515,11 @@ export const api = {
   },
   /** Switches to another slicer; the answer is its status. */
   setSlicer: (id: string): Promise<Status> => (inApp ? invoke("set_slicer", { id }) : api.status()),
+  /** Adds a filament the catalogue lacks, on this computer only. Answers its key. */
+  addOwnFilament: (filament: OwnFilament): Promise<string> => (inApp ? invoke("add_own_filament", { filament }) : Promise.reject({ kind: "other", message: "Adding a filament needs the Toona app." })),
+  removeOwnFilament: (key: string): Promise<void> => (inApp ? invoke("remove_own_filament", { key }) : Promise.resolve()),
+  /** Offers it to everyone. Answers "waiting" (for a maintainer) or "listed". */
+  suggestOwnFilament: (key: string): Promise<string> => (inApp ? invoke("suggest_own_filament", { key }) : Promise.resolve("waiting")),
   /** Asks for a slicer's settings folder and works with it. Null when no folder was chosen. */
   chooseSlicerFolder: (id: string): Promise<Status | null> => (inApp ? invoke("choose_slicer_folder", { id }) : Promise.resolve(null)),
   /** Goes back to looking for a slicer in its usual place. */

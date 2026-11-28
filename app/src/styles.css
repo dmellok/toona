@@ -1544,6 +1544,94 @@ button.tag[aria-pressed="true"] {
   display: flex;
 }
 
+/* Adding a filament the catalogue lacks */
+
+.add-filament {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.add-filament label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.add-filament input[type="text"],
+.add-filament select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+
+.add-filament input[type="color"] {
+  width: 56px;
+  height: 44px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+
+.add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.add-row > label {
+  flex: 1 1 96px;
+}
+
+.add-row > label.grow {
+  flex: 3 1 200px;
+}
+
+.add-hint {
+  font-size: 13px;
+}
+
+.add-problem {
+  color: var(--warn) !important;
+  font-weight: 500;
+}
+
+.own-filament {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.pill.small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
 .note-field {
   display: flex;
   flex-direction: column;

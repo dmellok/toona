@@ -42,6 +42,8 @@ struct Cli {
 enum SlicerArg {
     Bambu,
     Orca,
+    Creality,
+    Flash,
     Prusa,
 }
 
@@ -219,6 +221,8 @@ fn open(cli: &Cli, dirs: AppDirs) -> Result<Context_> {
     let kind = match cli.slicer {
         SlicerArg::Bambu => SlicerKind::BambuStudio,
         SlicerArg::Orca => SlicerKind::OrcaSlicer,
+        SlicerArg::Creality => SlicerKind::CrealityPrint,
+        SlicerArg::Flash => SlicerKind::FlashStudio,
         SlicerArg::Prusa => SlicerKind::PrusaSlicer,
     };
     let slicer = match &cli.config_dir {

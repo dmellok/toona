@@ -185,6 +185,146 @@ pub struct CatalogueFilament {
     pub variants: Vec<Variant>,
     /// Listed by Toona's maintainers, not by the Open Filament Database.
     pub added_by_toona: bool,
+    /// Added on this computer by the person using it. Nobody else has it.
+    pub added_by_you: bool,
+}
+
+/// A filament someone adds themselves because the catalogue lacks it. Kept on their
+/// computer, and offered to everyone only if they choose to suggest it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OwnFilament {
+    pub brand: String,
+    pub material: String,
+    pub name: String,
+    #[serde(default)]
+    pub nozzle_min: Option<f64>,
+    #[serde(default)]
+    pub nozzle_max: Option<f64>,
+    #[serde(default)]
+    pub bed_min: Option<f64>,
+    #[serde(default)]
+    pub bed_max: Option<f64>,
+    #[serde(default)]
+    pub density: Option<f64>,
+    #[serde(default)]
+    pub max_volumetric_speed: Option<f64>,
+    #[serde(default)]
+    pub colours: Vec<OwnColour>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OwnColour {
+    pub name: String,
+    #[serde(default)]
+    pub hex: Option<String>,
+}
+
+/// A name as the database slugs it: lower case, with underscores for everything else.
+pub fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for ch in name.to_lowercase().replace('+', " plus ").chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+impl OwnFilament {
+    /// How the catalogue names it: brand slug, material, filament slug.
+    pub fn key(&self) -> String {
+        format!("{}/{}/{}", slug(&self.brand), self.material, slug(&self.name))
+    }
+
+    /// Tidies what was typed and says, in a plain sentence, what is wrong with it if anything is.
+    pub fn tidy(&mut self) -> std::result::Result<(), String> {
+        let squeeze = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.brand = squeeze(&self.brand);
+        self.name = squeeze(&self.name);
+        self.material = squeeze(&self.material).to_uppercase();
+        if slug(&self.brand).is_empty() {
+            return Err("Give the brand.".into());
+        }
+        if slug(&self.name).is_empty() {
+            return Err("Give the filament's name.".into());
+        }
+        if self.brand.chars().count() > 60 || self.name.chars().count() > 80 {
+            return Err("The brand or name is too long.".into());
+        }
+        if !(2..=8).contains(&self.material.len()) || !self.material.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+            return Err("Choose the material, such as PLA or PETG.".into());
+        }
+        let within = |value: Option<f64>, low: f64, high: f64| value.is_none_or(|v| v.is_finite() && (low..=high).contains(&v));
+        if !within(self.nozzle_min, 100.0, 500.0) || !within(self.nozzle_max, 100.0, 500.0) {
+            return Err("Nozzle temperatures should be between 100 and 500 °C.".into());
+        }
+        if !within(self.bed_min, 0.0, 200.0) || !within(self.bed_max, 0.0, 200.0) {
+            return Err("Bed temperatures should be between 0 and 200 °C.".into());
+        }
+        if !within(self.density, 0.5, 10.0) || !within(self.max_volumetric_speed, 0.5, 100.0) {
+            return Err("The density or flow is outside what a filament can have.".into());
+        }
+        // One temperature given means both ends of the range.
+        (self.nozzle_min, self.nozzle_max) = (self.nozzle_min.or(self.nozzle_max), self.nozzle_max.or(self.nozzle_min));
+        (self.bed_min, self.bed_max) = (self.bed_min.or(self.bed_max), self.bed_max.or(self.bed_min));
+        if self.nozzle_min > self.nozzle_max || self.bed_min > self.bed_max {
+            return Err("A lowest temperature is above its highest.".into());
+        }
+        let mut seen = BTreeSet::new();
+        let mut colours = Vec::new();
+        for colour in &self.colours {
+            let name = squeeze(&colour.name);
+            let hex = colour.hex.as_deref().filter(|hex| !hex.trim().is_empty());
+            let name = if name.is_empty() { hex.map(str::to_string).unwrap_or_default() } else { name };
+            if slug(&name).is_empty() || !seen.insert(slug(&name)) {
+                continue;
+            }
+            let hex = match hex {
+                Some(hex) => Some(normalize_hex(hex).ok_or_else(|| format!("The colour \"{name}\" needs six digits, like #1A2B3C."))?),
+                None => None,
+            };
+            colours.push(OwnColour { name, hex });
+        }
+        self.colours = colours;
+        Ok(())
+    }
+
+    fn into_filament(self) -> CatalogueFilament {
+        let colours = if self.colours.is_empty() { vec![OwnColour { name: "Unspecified".into(), hex: None }] } else { self.colours.clone() };
+        CatalogueFilament {
+            key: self.key(),
+            brand: self.brand,
+            name: self.name,
+            material: self.material,
+            class: MaterialClass::Filament,
+            density: self.density,
+            min_print_temperature: self.nozzle_min,
+            max_print_temperature: self.nozzle_max,
+            min_bed_temperature: self.bed_min,
+            max_bed_temperature: self.bed_max,
+            max_volumetric_speed: self.max_volumetric_speed,
+            recommended: RecommendedTemps::default(),
+            discontinued: false,
+            diameters: vec![1.75],
+            slicer_profiles: BTreeMap::new(),
+            traits: BTreeSet::new(),
+            variants: colours
+                .into_iter()
+                .map(|colour| Variant {
+                    slug: slug(&colour.name),
+                    name: colour.name,
+                    color_hex: colour.hex.as_deref().and_then(normalize_hex),
+                    color_hexes: Vec::new(),
+                    gradual: false,
+                    barcodes: Vec::new(),
+                })
+                .collect(),
+            added_by_toona: false,
+            added_by_you: true,
+        }
+    }
 }
 
 impl CatalogueFilament {
@@ -267,6 +407,29 @@ impl Catalogue {
     /// Toona's own. One the database has since listed (same brand, material and name)
     /// gives way to the database's. Returns how many were added.
     pub fn add(&mut self, extra: Catalogue) -> usize {
+        let mut filaments = extra.filaments;
+        for filament in &mut filaments {
+            filament.added_by_toona = true;
+        }
+        self.absorb(filaments)
+    }
+
+    /// Adds the filaments someone made themselves, where the catalogue has none like them.
+    pub fn add_own(&mut self, own: Vec<OwnFilament>) -> usize {
+        self.absorb(own.into_iter().map(OwnFilament::into_filament).collect())
+    }
+
+    /// Whether the catalogue already has a filament of this brand, material and name, or
+    /// this key. `Some` names it.
+    pub fn has_like(&self, own: &OwnFilament) -> Option<&CatalogueFilament> {
+        let same = |text: &str| text.trim().to_lowercase();
+        let key = own.key();
+        self.filaments.iter().find(|f| {
+            f.key == key || (same(&f.brand) == same(&own.brand) && same(&f.material) == same(&own.material) && same(&f.name) == same(&own.name))
+        })
+    }
+
+    fn absorb(&mut self, extra: Vec<CatalogueFilament>) -> usize {
         let same = |text: &str| text.trim().to_lowercase();
         let keys: std::collections::HashSet<String> = self.filaments.iter().map(|f| f.key.clone()).collect();
         let named: std::collections::HashSet<(String, String, String)> =
@@ -275,14 +438,13 @@ impl Catalogue {
         let brands: HashMap<String, String> = self.filaments.iter().map(|f| (same(&f.brand), f.brand.clone())).collect();
 
         let before = self.filaments.len();
-        for mut filament in extra.filaments {
+        for mut filament in extra {
             if keys.contains(&filament.key) || named.contains(&(same(&filament.brand), same(&filament.material), same(&filament.name))) {
                 continue;
             }
             if let Some(spelling) = brands.get(&same(&filament.brand)) {
                 filament.brand = spelling.clone();
             }
-            filament.added_by_toona = true;
             self.filaments.push(filament);
         }
         self.filaments.sort_by(|a, b| a.key.cmp(&b.key));
@@ -405,6 +567,7 @@ impl Catalogue {
                     traits,
                     variants,
                     added_by_toona: false,
+                    added_by_you: false,
                 })
             })
             .collect();
@@ -584,6 +747,53 @@ mod tests {
         assert_eq!(own("esun/PLA/pla_plus_hs").brand, "eSUN");
         assert_eq!(own("newcomer/PLA/tough_pla").variants[0].name, "Black");
         assert_eq!(catalogue.brands(), ["Newcomer", "eSUN"]);
+    }
+
+    #[test]
+    fn a_filament_someone_adds_themselves_is_tidied_and_joins_the_catalogue() {
+        let mut catalogue = dataset(("eSUN", "esun"), &[("PLA+", "pla_plus", "PLA")]);
+        let mut own = OwnFilament {
+            brand: "  esun ".into(),
+            material: "petg".into(),
+            name: "PETG  HS+".into(),
+            nozzle_max: Some(250.0),
+            bed_min: Some(70.0),
+            bed_max: Some(85.0),
+            colours: vec![
+                OwnColour { name: "Solid Black".into(), hex: Some("1a1a1aff".into()) },
+                OwnColour { name: "solid  black".into(), hex: None },
+                OwnColour { name: String::new(), hex: Some("#ff8000".into()) },
+            ],
+            ..OwnFilament::default()
+        };
+        own.tidy().unwrap();
+        assert_eq!(own.key(), "esun/PETG/petg_hs_plus");
+        assert_eq!((own.nozzle_min, own.nozzle_max), (Some(250.0), Some(250.0)));
+        assert_eq!(own.colours.len(), 2);
+        assert!(catalogue.has_like(&own).is_none());
+
+        assert_eq!(catalogue.add_own(vec![own.clone()]), 1);
+        let added = catalogue.find("esun/PETG/petg_hs_plus").unwrap();
+        assert!(added.added_by_you && !added.added_by_toona);
+        assert_eq!(added.brand, "eSUN");
+        assert_eq!(added.variants.iter().map(|v| (v.name.as_str(), v.color_hex.as_deref())).collect::<Vec<_>>(), [("Solid Black", Some("#1A1A1A")), ("#ff8000", Some("#FF8000"))]);
+        // The catalogue has it now, and one the database already lists is not added over.
+        assert!(catalogue.has_like(&own).is_some());
+        let mut twin = OwnFilament { brand: "ESUN".into(), material: "PLA".into(), name: "pla+".into(), ..OwnFilament::default() };
+        twin.tidy().unwrap();
+        assert_eq!(catalogue.has_like(&twin).map(|f| f.key.as_str()), Some("esun/PLA/pla_plus"));
+        assert_eq!(catalogue.add_own(vec![twin]), 0);
+
+        for (wrong, part) in [
+            (OwnFilament { material: "PLA".into(), name: "X".into(), ..OwnFilament::default() }, "brand"),
+            (OwnFilament { brand: "A".into(), material: "PLA".into(), ..OwnFilament::default() }, "name"),
+            (OwnFilament { brand: "A".into(), name: "X".into(), material: "PLA-CF".into(), ..OwnFilament::default() }, "material"),
+            (OwnFilament { brand: "A".into(), name: "X".into(), material: "PLA".into(), nozzle_min: Some(900.0), ..OwnFilament::default() }, "Nozzle"),
+            (OwnFilament { brand: "A".into(), name: "X".into(), material: "PLA".into(), bed_min: Some(90.0), bed_max: Some(60.0), ..OwnFilament::default() }, "above"),
+        ] {
+            let mut wrong = wrong;
+            assert!(wrong.tidy().unwrap_err().contains(part), "{part}");
+        }
     }
 
     #[test]
