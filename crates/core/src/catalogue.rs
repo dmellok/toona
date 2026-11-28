@@ -14,6 +14,13 @@ use crate::error::{Error, Result};
 pub const DATASET_URL: &str =
     "https://github.com/OpenFilamentCollective/open-filament-database/releases/latest/download/all.json.gz";
 const CACHE_FILE: &str = "open-filament-database.json";
+/// Filaments Toona lists that the database does not have yet, in the database's own format.
+/// `TOONA_API` names another server, as it does for shared profiles.
+const EXTRA_PATH: &str = "/catalogue/extra";
+const DEFAULT_API: &str = "https://api.toona.wiki";
+const EXTRA_CACHE_FILE: &str = "toona-filaments.json";
+/// Short, because the catalogue is complete enough to use without them.
+const EXTRA_TIMEOUT: Duration = Duration::from_secs(15);
 const USER_AGENT: &str = concat!("toona/", env!("CARGO_PKG_VERSION"));
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -176,6 +183,8 @@ pub struct CatalogueFilament {
     /// Traits set on any of its colours (`silk`, `matte`, `contains_carbon_fiber`, …).
     pub traits: BTreeSet<String>,
     pub variants: Vec<Variant>,
+    /// Listed by Toona's maintainers, not by the Open Filament Database.
+    pub added_by_toona: bool,
 }
 
 impl CatalogueFilament {
@@ -224,7 +233,7 @@ impl Catalogue {
 
         let mut warning = None;
         if wants_download {
-            match download(&cache_path) {
+            match download(DATASET_URL, true, DOWNLOAD_TIMEOUT, &cache_path) {
                 Ok(()) => {}
                 // A stale cache is better than nothing unless a refresh was demanded.
                 Err(error) if refresh != Refresh::Force && cache_path.exists() => {
@@ -240,7 +249,44 @@ impl Catalogue {
         let bytes = fs::read(&cache_path).map_err(Error::read(&cache_path))?;
         let mut catalogue = Self::from_json(&bytes).map_err(Error::json(&cache_path))?;
         catalogue.warning = warning;
+
+        // Toona's own additions ride along. They are never worth failing over: without
+        // them, or with a stale copy of them, the catalogue is still the database's.
+        let extra_path = cache_dir.join(EXTRA_CACHE_FILE);
+        if wants_download || !extra_path.exists() {
+            let api = std::env::var("TOONA_API").unwrap_or_else(|_| DEFAULT_API.to_string());
+            let _ = download(&format!("{}{EXTRA_PATH}", api.trim_end_matches('/')), false, EXTRA_TIMEOUT, &extra_path);
+        }
+        if let Some(extra) = fs::read(&extra_path).ok().and_then(|bytes| Self::from_json(&bytes).ok()) {
+            catalogue.add(extra);
+        }
         Ok(catalogue)
+    }
+
+    /// Adds the filaments of `extra` that this catalogue does not already have, marked as
+    /// Toona's own. One the database has since listed (same brand, material and name)
+    /// gives way to the database's. Returns how many were added.
+    pub fn add(&mut self, extra: Catalogue) -> usize {
+        let same = |text: &str| text.trim().to_lowercase();
+        let keys: std::collections::HashSet<String> = self.filaments.iter().map(|f| f.key.clone()).collect();
+        let named: std::collections::HashSet<(String, String, String)> =
+            self.filaments.iter().map(|f| (same(&f.brand), same(&f.material), same(&f.name))).collect();
+        // A brand the database already has keeps the database's spelling, so both sort together.
+        let brands: HashMap<String, String> = self.filaments.iter().map(|f| (same(&f.brand), f.brand.clone())).collect();
+
+        let before = self.filaments.len();
+        for mut filament in extra.filaments {
+            if keys.contains(&filament.key) || named.contains(&(same(&filament.brand), same(&filament.material), same(&filament.name))) {
+                continue;
+            }
+            if let Some(spelling) = brands.get(&same(&filament.brand)) {
+                filament.brand = spelling.clone();
+            }
+            filament.added_by_toona = true;
+            self.filaments.push(filament);
+        }
+        self.filaments.sort_by(|a, b| a.key.cmp(&b.key));
+        self.filaments.len() - before
     }
 
     /// Parses a dataset in the published `all.json` format.
@@ -358,6 +404,7 @@ impl Catalogue {
                     diameters,
                     traits,
                     variants,
+                    added_by_toona: false,
                 })
             })
             .collect();
@@ -440,25 +487,28 @@ fn cache_age(path: &Path) -> Option<Duration> {
     SystemTime::now().duration_since(modified).ok()
 }
 
-fn download(cache_path: &Path) -> Result<()> {
+/// Downloads a dataset to `cache_path`, replacing what is there only if it parses.
+fn download(url: &str, gzipped: bool, timeout: Duration, cache_path: &Path) -> Result<()> {
     let failed = |error: &dyn std::fmt::Display| Error::Download(error.to_string());
 
     let client = reqwest::blocking::Client::builder()
         .user_agent(USER_AGENT)
-        .timeout(DOWNLOAD_TIMEOUT)
+        .timeout(timeout)
         .build()
         .map_err(|e| failed(&e))?;
     let response = client
-        .get(DATASET_URL)
+        .get(url)
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(|e| failed(&e))?;
-    let compressed = response.bytes().map_err(|e| failed(&e))?;
+    let body = response.bytes().map_err(|e| failed(&e))?;
 
     let mut json = Vec::new();
-    flate2::read::GzDecoder::new(compressed.as_ref())
-        .read_to_end(&mut json)
-        .map_err(|e| failed(&e))?;
+    if gzipped {
+        flate2::read::GzDecoder::new(body.as_ref()).read_to_end(&mut json).map_err(|e| failed(&e))?;
+    } else {
+        json.extend_from_slice(&body);
+    }
     // Reject a broken download before it replaces a good cache.
     Catalogue::from_json(&json).map_err(|e| failed(&e))?;
 
@@ -487,4 +537,68 @@ fn normalize_hex(raw: &str) -> Option<String> {
         return None;
     }
     Some(format!("#{}", digits[..6].to_uppercase()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dataset(brand: (&str, &str), filaments: &[(&str, &str, &str)]) -> Catalogue {
+        let rows: Vec<serde_json::Value> = filaments
+            .iter()
+            .map(|(name, slug, material)| serde_json::json!({ "id": slug, "name": name, "slug": slug, "brand_id": "b", "material": material, "material_id": null }))
+            .collect();
+        let variants: Vec<serde_json::Value> = filaments
+            .iter()
+            .map(|(_, slug, _)| serde_json::json!({ "id": format!("{slug}-black"), "name": "Black", "slug": "black", "filament_id": slug, "color_hex": "#000000", "color_hexes": [], "traits": {} }))
+            .collect();
+        let sizes: Vec<serde_json::Value> =
+            filaments.iter().map(|(_, slug, _)| serde_json::json!({ "variant_id": format!("{slug}-black"), "diameter": 1.75, "gtin": null })).collect();
+        let json = serde_json::json!({
+            "version": "test",
+            "brands": [{ "id": "b", "name": brand.0, "slug": brand.1 }],
+            "materials": [],
+            "filaments": rows,
+            "variants": variants,
+            "sizes": sizes,
+        });
+        Catalogue::from_json(json.to_string().as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn filaments_toona_adds_join_the_catalogue_and_give_way_to_the_database() {
+        let mut catalogue = dataset(("eSUN", "esun"), &[("PLA+", "pla_plus", "PLA"), ("PETG", "petg", "PETG")]);
+        // Toona's list: one the database has under the same key, one it has under another
+        // slug but the same name, and two it does not have, one of them from a new brand.
+        let mut extra = dataset(("Esun", "esun"), &[("PLA+", "pla_plus", "PLA"), ("petg", "petg_basic", "PETG"), ("PLA+ HS", "pla_plus_hs", "PLA")]);
+        extra.filaments.extend(dataset(("Newcomer", "newcomer"), &[("Tough PLA", "tough_pla", "PLA")]).filaments);
+
+        assert_eq!(catalogue.add(extra), 2);
+        let keys: Vec<&str> = catalogue.filaments().iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(keys, ["esun/PETG/petg", "esun/PLA/pla_plus", "esun/PLA/pla_plus_hs", "newcomer/PLA/tough_pla"]);
+
+        let own = |key: &str| catalogue.find(key).unwrap();
+        assert!(!own("esun/PLA/pla_plus").added_by_toona);
+        assert!(own("esun/PLA/pla_plus_hs").added_by_toona);
+        // It takes the database's spelling of the brand, so the two are listed together.
+        assert_eq!(own("esun/PLA/pla_plus_hs").brand, "eSUN");
+        assert_eq!(own("newcomer/PLA/tough_pla").variants[0].name, "Black");
+        assert_eq!(catalogue.brands(), ["Newcomer", "eSUN"]);
+    }
+
+    #[test]
+    fn the_list_toona_serves_reads_as_the_database_does() {
+        // As `GET /catalogue/extra` writes it: no material ids, empty traits, a barcode on the size.
+        let served = r##"{"version":"2026-11-29T00:00:00.000Z","brands":[{"id":"toona:acme","name":"Acme","slug":"acme"}],"materials":[],
+            "filaments":[{"id":"acme/PLA/silk","name":"Silk","slug":"silk","brand_id":"toona:acme","material":"PLA","material_id":null,"density":1.25,
+              "min_print_temperature":200,"max_print_temperature":220,"min_bed_temperature":50,"max_bed_temperature":60,"max_volumetric_speed":null,"discontinued":false,"slicer_settings":{}}],
+            "variants":[{"id":"acme/PLA/silk#gold","name":"Gold","slug":"gold","filament_id":"acme/PLA/silk","color_hex":"#D4AF37","color_hexes":[],"traits":{}}],
+            "sizes":[{"variant_id":"acme/PLA/silk#gold","diameter":1.75,"gtin":"4006381333931"}]}"##;
+        let catalogue = Catalogue::from_json(served.as_bytes()).unwrap();
+        let silk = catalogue.find("acme/PLA/silk").unwrap();
+        assert_eq!((silk.min_print_temperature, silk.max_bed_temperature, silk.density), (Some(200.0), Some(60.0), Some(1.25)));
+        assert_eq!(silk.diameters, [1.75]);
+        assert_eq!(silk.variants[0].barcodes, ["4006381333931"]);
+        assert_eq!(catalogue.find_barcode("4006381333931").len(), 1);
+    }
 }

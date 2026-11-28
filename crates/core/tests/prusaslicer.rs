@@ -45,6 +45,7 @@ fn filament(brand: &str, name: &str, material: &str) -> CatalogueFilament {
         slicer_profiles: BTreeMap::new(),
         traits: BTreeSet::new(),
         variants: vec![Variant { name: "Orange".into(), slug: "orange".into(), color_hex: Some("ff6720".into()), color_hexes: Vec::new(), gradual: false, barcodes: Vec::new() }],
+        added_by_toona: false,
     }
 }
 

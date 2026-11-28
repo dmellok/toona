@@ -239,6 +239,9 @@ export function DetailPanel(props: Props) {
             {colours === 0 ? "No colours listed" : colours === 1 ? "1 colour in the catalogue" : `${colours} colours in the catalogue`}
             {detail.discontinued ? " · discontinued" : ""}
           </div>
+          {detail.added_by_toona && (
+            <div className="muted">Listed by Toona. The Open Filament Database doesn't have this one yet.</div>
+          )}
         </div>
 
         {colours > 0 && (

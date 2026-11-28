@@ -46,6 +46,8 @@ export interface Card {
   /** One for each colour it comes in: a single colour, or the several of a multi-colour filament. */
   stripes: { hexes: string[]; gradual: boolean }[];
   discontinued: boolean;
+  /** Listed by Toona's maintainers, not yet by the Open Filament Database. */
+  added_by_toona?: boolean;
   added: boolean;
 }
 
@@ -103,6 +105,8 @@ export interface Detail {
   density: number | null;
   traits: string[];
   discontinued: boolean;
+  /** Listed by Toona's maintainers, not yet by the Open Filament Database. */
+  added_by_toona?: boolean;
   variants: Variant[];
   /** The filament name the slicer shows when it is added without a colour. */
   alias: string;

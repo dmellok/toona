@@ -7,6 +7,7 @@ On first run, before anything optional is sent, Toona shows two choices: checkin
 ## What Toona sends without being asked
 
 - **The filament catalogue.** Toona downloads the [Open Filament Database](https://github.com/OpenFilamentCollective/open-filament-database) from GitHub. This is an ordinary download; nothing about you or your filaments is sent. GitHub handles the request under [its own privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Filaments Toona lists itself.** A few filaments the database does not have yet are kept by Toona's maintainers. Toona downloads that list from `api.toona.wiki` along with the catalogue. Again it is an ordinary download that sends nothing about you.
 - **Shared profiles and ratings, to read them.** When you open a filament's page, Toona asks `api.toona.wiki` for the profiles people have shared for that filament and how they rated it. The request names the filament, your slicer, printer model and nozzle size. If you are not signed in it carries no id and no account; if you are, it carries your session so Toona can show which rating is yours.
 
 ## What Toona sends only if you allow it

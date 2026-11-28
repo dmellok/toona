@@ -144,6 +144,8 @@ pub struct CardDto {
     pub colours: usize,
     pub stripes: Vec<StripeDto>,
     pub discontinued: bool,
+    /// Listed by Toona's maintainers, not yet by the Open Filament Database.
+    pub added_by_toona: bool,
     pub added: bool,
 }
 
@@ -238,6 +240,8 @@ pub struct DetailDto {
     pub density: Option<f64>,
     pub traits: Vec<String>,
     pub discontinued: bool,
+    /// Listed by Toona's maintainers, not yet by the Open Filament Database.
+    pub added_by_toona: bool,
     pub variants: Vec<VariantDto>,
     /// The filament name the slicer shows when it is added without a colour.
     pub alias: String,
@@ -641,6 +645,7 @@ impl Backend {
                     colours: filament.variants.len(),
                     stripes,
                     discontinued: filament.discontinued,
+                    added_by_toona: filament.added_by_toona,
                     added: manifest.profiles.iter().any(|p| p.slicer == slicer && p.catalogue_key == filament.key),
                 }
             })
@@ -770,6 +775,7 @@ impl Backend {
             density: filament.density,
             traits: filament.traits.iter().cloned().collect(),
             discontinued: filament.discontinued,
+            added_by_toona: filament.added_by_toona,
             variants: filament
                 .variants
                 .iter()
