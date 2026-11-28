@@ -68,6 +68,21 @@ Toona talks to two places: GitHub, to download the catalogue, and `api.toona.wik
 - **Check for updates** (on unless you turn it off): when Toona opens it asks whether a newer version exists. The request carries the Toona version and the kind of computer.
 - **Share usage numbers** (off unless you turn it on): once a day, the Toona version, system, slicer, printer models, how many filaments were added, and which catalogue products were added since the last time. There is no id and no account, the server keeps only a count per product, and the names of filaments you made yourself are never sent. The first-run sheet shows exactly what would be sent.
 
+The full list, and how to have your data removed, is in the [privacy policy](PRIVACY.md).
+
+## Code signing policy
+
+The macOS build is signed with the maintainer's Apple Developer ID and notarised by Apple.
+
+The Windows build is not code-signed yet. Toona has applied to the SignPath Foundation for free code signing; until that is approved, Windows warns before running the installer. Once it is: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Every package on the [releases page](https://github.com/dmellok/toona/releases) other than the Mac one is built by GitHub Actions from the tagged source in this repository, by [this workflow](.github/workflows/build.yml).
+
+- Committers and reviewers: [Kayden D'Mello](https://github.com/dmellok)
+- Approvers: [Kayden D'Mello](https://github.com/dmellok)
+
+Privacy: see the [privacy policy](PRIVACY.md). Toona sends nothing optional until you have answered its first-run questions, and both can be turned off under Settings.
+
 ## Layout
 
 | Folder | What it is |
