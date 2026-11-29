@@ -13,6 +13,7 @@ pub mod mapping;
 mod orca;
 pub mod profile;
 pub mod prusa;
+pub mod prusa3;
 pub mod recipe;
 pub mod slicer;
 pub mod system;

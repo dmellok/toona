@@ -1,0 +1,14 @@
+kind: filament
+id: 9f1c2d3e4a5b6c7d
+variants:
+- condition: (printer.base_model=~/(COREONE|MK3|MK2.5)/) and (printer.base_model=~/(MK3|MK2.5)/ and tool.nozzle_diameter == 0.4)
+  id: 0a1b2c3d4e5f6a7b
+  name: My Own PLA
+  unconditional_inherits:
+  - Generic PLA
+  features:
+    based_id: Generic PLA
+    based_root_id: Generic PLA
+  values:
+    temperature: 204
+    filament_vendor: Somebody

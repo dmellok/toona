@@ -1,0 +1,18 @@
+# The printer presets: what a printer's hardware leads to carries the model's name.
+kind: printer
+id: printers
+variants:
+- condition: printer.model == "MK3S"
+  id: mk3s
+  name: Original Prusa i3 MK3S & MK3S+
+  values:
+    printer_model: MK3S
+- condition: printer.base_model == "COREONE"
+  id: coreone
+  name: Prusa CORE One
+  values:
+    printer_model: COREONE
+  variants:
+  - condition: tool.nozzle_high_flow
+    id: coreone-hf
+    name: Prusa CORE One @HF0.4

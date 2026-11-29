@@ -23,6 +23,8 @@ pub enum SlicerKind {
     /// Flashforge's slicer, built on OrcaSlicer and once named Orca-Flashforge.
     FlashStudio,
     PrusaSlicer,
+    /// PrusaSlicer 3: the same settings as PrusaSlicer, kept as YAML trees in a folder of its own.
+    PrusaSlicer3,
 }
 
 /// How a slicer keeps its presets. Slicers of one family share file formats and setting names.
@@ -61,18 +63,20 @@ impl SlicerKind {
             Self::CrealityPrint => "Creality Print",
             Self::FlashStudio => "Flash Studio",
             Self::PrusaSlicer => "PrusaSlicer",
+            Self::PrusaSlicer3 => "PrusaSlicer 3",
         }
     }
 
     pub fn family(self) -> Family {
         match self {
             Self::BambuStudio | Self::OrcaSlicer | Self::CrealityPrint | Self::FlashStudio => Family::Bambu,
-            Self::PrusaSlicer => Family::Prusa,
+            Self::PrusaSlicer | Self::PrusaSlicer3 => Family::Prusa,
         }
     }
 
     /// Every slicer, in the order they are offered.
-    pub const ALL: [Self; 5] = [Self::BambuStudio, Self::OrcaSlicer, Self::CrealityPrint, Self::FlashStudio, Self::PrusaSlicer];
+    pub const ALL: [Self; 6] =
+        [Self::BambuStudio, Self::OrcaSlicer, Self::CrealityPrint, Self::FlashStudio, Self::PrusaSlicer, Self::PrusaSlicer3];
 
     /// The slicer with this [`SlicerKind::id`].
     pub fn from_id(id: &str) -> Option<Self> {
@@ -94,6 +98,17 @@ impl SlicerKind {
             Self::CrealityPrint => "Creality/Creality Print",
             Self::FlashStudio => "Orca-Flashforge",
             Self::PrusaSlicer => "PrusaSlicer",
+            // What the previews of PrusaSlicer 3 use, so as to leave PrusaSlicer 2's alone.
+            Self::PrusaSlicer3 => "PrusaSlicer3-dev",
+        }
+    }
+
+    /// Other names the settings folder may go by, tried after [`SlicerKind::folder_name`].
+    fn other_folder_names(self) -> &'static [&'static str] {
+        match self {
+            // A guess at what the finished PrusaSlicer 3 will call it.
+            Self::PrusaSlicer3 => &["PrusaSlicer3"],
+            _ => &[],
         }
     }
 
@@ -105,6 +120,7 @@ impl SlicerKind {
             Self::CrealityPrint => "Creality.conf",
             Self::FlashStudio => "Orca-Flashforge.conf",
             Self::PrusaSlicer => "PrusaSlicer.ini",
+            Self::PrusaSlicer3 => "shared_runtime/PrusaSlicer.json",
         }
     }
 
@@ -121,6 +137,16 @@ impl SlicerKind {
             Self::CrealityPrint => "creality-print",
             Self::FlashStudio => "flash-studio",
             Self::PrusaSlicer => "prusa-slicer",
+            Self::PrusaSlicer3 => "prusa-slicer-3",
+        }
+    }
+
+    /// The name people's shared profiles and results are filed under. PrusaSlicer 3 takes
+    /// the same settings as PrusaSlicer, so what worked in one is offered in the other.
+    pub fn shared_id(self) -> &'static str {
+        match self {
+            Self::PrusaSlicer3 => Self::PrusaSlicer.id(),
+            other => other.id(),
         }
     }
 
@@ -130,7 +156,7 @@ impl SlicerKind {
         match self {
             Self::BambuStudio => Some("com.bambulab.BambuStudio"),
             Self::OrcaSlicer => Some("io.github.softfever.OrcaSlicer"),
-            Self::PrusaSlicer => Some("com.prusa3d.PrusaSlicer"),
+            Self::PrusaSlicer | Self::PrusaSlicer3 => Some("com.prusa3d.PrusaSlicer"),
             Self::CrealityPrint | Self::FlashStudio => None,
         }
     }
@@ -142,7 +168,8 @@ impl SlicerKind {
             Self::OrcaSlicer => &["orcaslicer", "orca-slicer", "orca slicer"],
             Self::CrealityPrint => &["crealityprint", "creality print", "creality_print", "creality-print"],
             Self::FlashStudio => &["flash studio", "flashstudio", "flash-studio", "orca-flashforge", "orca_flashforge"],
-            Self::PrusaSlicer => &["prusaslicer", "prusa-slicer", "prusa slicer"],
+            // Both PrusaSlicers run under one name, so either being open counts for both.
+            Self::PrusaSlicer | Self::PrusaSlicer3 => &["prusaslicer", "prusa-slicer", "prusa slicer"],
         }
     }
 }
@@ -255,13 +282,18 @@ pub struct Slicer {
 }
 
 impl Slicer {
+    const PRUSA3: SlicerKind = SlicerKind::PrusaSlicer3;
+
     /// The slicer's config folder in its standard location for this OS:
     /// `%AppData%\<Name>`, `~/Library/Application Support/<Name>` or `~/.config/<Name>`.
     /// On Linux a Flatpak install keeps its own, which is used when the standard one is absent.
     pub fn detect(kind: SlicerKind) -> Result<Self> {
         let base = directories::BaseDirs::new()
             .ok_or_else(|| Error::Other("could not determine the home directory".into()))?;
-        let standard = Self::under(kind, &base.config_dir().join(kind.folder_name()));
+        let standard = Self::under(kind, &base.config_dir().join(kind.folder_name())).or_else(|missing| {
+            let others = kind.other_folder_names().iter();
+            others.filter_map(|name| Self::under(kind, &base.config_dir().join(name)).ok()).next().ok_or(missing)
+        });
         let Some(flatpak_id) = kind.flatpak_id().filter(|_| standard.is_err() && cfg!(target_os = "linux")) else {
             return standard;
         };
@@ -310,9 +342,10 @@ impl Slicer {
     /// A slicer config folder at an explicit path.
     pub fn at(kind: SlicerKind, config_dir: impl Into<PathBuf>) -> Result<Self> {
         let config_dir = config_dir.into();
-        let marker = match kind.family() {
-            Family::Bambu => config_dir.join("system"),
-            Family::Prusa => config_dir.join("PrusaSlicer.ini"),
+        let marker = match kind {
+            SlicerKind::PrusaSlicer3 => config_dir.join("presets"),
+            _ if kind.family() == Family::Prusa => config_dir.join("PrusaSlicer.ini"),
+            _ => config_dir.join("system"),
         };
         // The slicers built on OrcaSlicer all have a `system` folder, so each is also told
         // by its own settings file: one's folder is not another's.
@@ -335,6 +368,10 @@ impl Slicer {
     }
 
     pub fn conf(&self) -> Result<AppConf> {
+        // PrusaSlicer 3 keeps nothing there the tool goes by: its printers are files of their own.
+        if self.kind == Self::PRUSA3 {
+            return Ok(AppConf::default());
+        }
         let path = self.conf_path();
         let text = fs::read_to_string(&path).map_err(Error::read(&path))?;
         match self.kind.family() {
@@ -354,6 +391,7 @@ impl Slicer {
                 SystemLibrary::load_orca(&self.config_dir.join("system"), Some(&self.user_machine_dir()))
             }
             Family::Bambu => SystemLibrary::load(&self.system_vendor_dir()),
+            Family::Prusa if self.kind == Self::PRUSA3 => SystemLibrary::load_prusa3(&self.config_dir),
             Family::Prusa => SystemLibrary::load_prusa(&self.config_dir),
         }
     }
@@ -371,9 +409,15 @@ impl Slicer {
         let folders: &[&str] = match self.kind.family() {
             Family::Bambu => &["system"],
             // The user's own printer presets are part of what PrusaSlicer filaments are matched to.
+            Family::Prusa if self.kind == Self::PRUSA3 => &["presets/local", "physical_printer"],
             Family::Prusa => &["vendor", "printer"],
         };
         let mut folders: Vec<PathBuf> = folders.iter().map(|folder| self.config_dir.join(folder)).collect();
+        if self.kind == Self::PRUSA3 {
+            // A printer's nozzle is changed inside its file, which leaves the folder's time as it was.
+            let printers = fs::read_dir(self.config_dir.join("physical_printer"));
+            folders.extend(printers.into_iter().flatten().flatten().map(|entry| entry.path()));
+        }
         if self.kind.is_orca() {
             // And of what OrcaSlicer's are: a printer made with "Create Printer" is kept in `base`.
             let machines = self.user_machine_dir();
@@ -387,6 +431,7 @@ impl Slicer {
     pub fn user_root(&self) -> PathBuf {
         match self.kind.family() {
             Family::Bambu => self.config_dir.join("user"),
+            Family::Prusa if self.kind == Self::PRUSA3 => self.config_dir.join("presets").join("user"),
             Family::Prusa => self.config_dir.join("filament"),
         }
     }
@@ -441,6 +486,11 @@ impl Slicer {
     /// User filament profiles of the active account, both inherited and root ones.
     pub fn user_filaments(&self, conf: &AppConf) -> Result<Vec<UserFilament>> {
         let base_dir = self.custom_filament_dir(conf);
+        if self.kind == Self::PRUSA3 {
+            // A file per filament, in a folder per vendor. All of them are the user's own.
+            let found = crate::prusa3::user_files(&base_dir);
+            return Ok(found.into_iter().map(|(name, path)| UserFilament { name, filament_id: None, is_root: true, path }).collect());
+        }
         if self.kind.family() == Family::Prusa {
             // One flat file per filament, named after it. All of them are the user's own.
             let mut found = Vec::new();

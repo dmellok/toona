@@ -53,7 +53,8 @@ function size(bytes: number): string {
 }
 
 export function Sheets({ sheet, studioName, slicerId, close }: Props) {
-  const prusa = slicerId === "prusa-slicer";
+  const prusa = slicerId.startsWith("prusa-slicer");
+  const prusa3 = slicerId === "prusa-slicer-3";
   // The account a slicer syncs filaments with.
   const account = { "orca-slicer": "Orca Cloud", "creality-print": "Creality Cloud", "flash-studio": "Flashforge" }[slicerId] ?? "Bambu";
   const [dontAsk, setDontAsk] = useState(false);
@@ -97,7 +98,7 @@ export function Sheets({ sheet, studioName, slicerId, close }: Props) {
     <ol className="steps">
       <li>
         <span className="mono">01</span>
-        <span>The filament dropdown, under User presets.</span>
+        <span>{prusa3 ? "The list of filaments, among your own." : "The filament dropdown, under User presets."}</span>
       </li>
     </ol>
   ) : (
@@ -356,7 +357,12 @@ export function Sheets({ sheet, studioName, slicerId, close }: Props) {
       body = (
         <>
           <h2 id="sheet-title">Bundle saved</h2>
-          {prusa ? (
+          {prusa3 ? (
+            <p>
+              {studioName} keeps each filament as a file. Put this one in its settings folder, under presets, user,
+              and the folders for your printer's maker. Adding directly does that for you.
+            </p>
+          ) : prusa ? (
             <p>In {studioName}, choose File, Import, Import Config Bundle and pick the file.</p>
           ) : (
             <p>
@@ -462,7 +468,7 @@ export function Sheets({ sheet, studioName, slicerId, close }: Props) {
         <>
           <h2 id="sheet-title">Backups</h2>
           <p>
-            Before Toona changes anything, it copies {studioName}'s whole {prusa ? "filament" : "user"} folder. Restoring one puts every
+            Before Toona changes anything, it copies {studioName}'s whole {prusa3 ? "user presets" : prusa ? "filament" : "user"} folder. Restoring one puts every
             profile back as it was then, yours included. How things are now is backed up first, so a restore can be
             undone too.
           </p>

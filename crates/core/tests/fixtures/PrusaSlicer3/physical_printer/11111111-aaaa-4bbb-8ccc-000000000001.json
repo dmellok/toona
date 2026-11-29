@@ -1,0 +1,28 @@
+{
+ "physical_printer_user_given_name": "Original Prusa i3 MK3S & MK3S+",
+ "physical_printer_host": "",
+ "type": "FileSystemExport",
+ "physical_printer_uuid": "11111111-aaaa-4bbb-8ccc-000000000001",
+ "hw_config": {
+  "config_id": "22222222-aaaa-4bbb-8ccc-000000000001",
+  "printer_id": "MK3S",
+  "vendor_id": "PrusaResearch",
+  "repo_id": "prusa-research-fff",
+  "repo_version": "1.0.22",
+  "config_name": "Prusa MK3S & MK3S+ 0.4",
+  "technology": "fff",
+  "model": "MK3S",
+  "base_model": "MK3",
+  "tool_count": 1,
+  "features": {
+   "supports_high_flow_nozzle": false,
+   "supports_mmu3_8bit": true,
+   "input_shaper": false
+  },
+  "tools": {
+   "0": { "type": "print_head", "id": "0.4", "name": "0.4", "features": { "nozzle_high_flow": false, "nozzle_diameter": 0.4 } }
+  },
+  "sheet": { "id": "pei_smooth", "name": "PEI Smooth", "type": "pei_smooth", "features": { "cold": false } },
+  "legacy_printer_model": "MK3S"
+ }
+}

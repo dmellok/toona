@@ -1,0 +1,56 @@
+kind: filament
+inherits:
+- '*PLA*'
+name: Generic PLA
+id: Generic PLA
+features:
+  generic: true
+condition: printer.base_model=~/(COREONE|MK3|MK2.5)/
+values:
+  filament_cost: '21.50'
+  filament_vendor: Generic
+variants:
+- condition: printer.base_model == "COREONE"
+  id: generic-pla-coreone
+  values:
+    temperature: 222
+    first_layer_temperature: 227
+---
+# What every PLA starts from. The printer's part of a preset's name comes from here.
+kind: filament
+id: '*PLA*'
+values:
+  bed_temperature: 58
+  cooling: 1
+  end_filament_gcode: ; end of the filament
+  filament_colour: ''
+  filament_density: 1.25
+  filament_diameter: 1.75
+  filament_max_volumetric_speed: 11
+  filament_notes: ''
+  filament_purge_multiplier: 100%
+  filament_type: PLA
+  first_layer_bed_temperature: 62
+  first_layer_temperature: 212
+  idle_temperature:
+  max_fan_speed: 100
+  start_filament_gcode: "M900 K0.05\n; a second line"
+  temperature: 208
+variants:
+- condition: printer.base_model == "COREONE"
+  id: pla-coreone
+  variants:
+  - condition: tool.nozzle_high_flow
+    id: pla-coreone-hf04
+    name: '*PLA* @COREONE HF0.4'
+    values:
+      filament_max_volumetric_speed: 19
+  - id: pla-coreone-04
+    name: '*PLA* @COREONE 0.4'
+    values:
+      filament_max_volumetric_speed: 13
+- condition: printer.base_model=~/(MK3|MK2.5)/ and tool.nozzle_diameter == 0.4
+  id: pla-mk3-04
+  name: '*PLA* @MK2.5_MK3 0.4'
+  values:
+    filament_max_volumetric_speed: 14

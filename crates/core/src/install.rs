@@ -88,9 +88,10 @@ impl InstalledProfile {
     }
 }
 
-/// Whether a path is a profile's own file (`.json` or PrusaSlicer's `.ini`), not a sidecar.
+/// Whether a path is a profile's own file (`.json`, PrusaSlicer's `.ini` or PrusaSlicer 3's
+/// `.yaml`), not a sidecar.
 fn is_profile_file(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext == "json" || ext == "ini")
+    path.extension().is_some_and(|ext| ext == "json" || ext == "ini" || ext == "yaml")
 }
 
 impl Manifest {
@@ -194,7 +195,7 @@ fn install_checked(
     let mut targets = Vec::new();
     for item in planned {
         item.profile.validate()?;
-        let profile_path = target_dir.join(format!("{}.{}", item.profile.file_stem(), item.profile.extension()));
+        let profile_path = target_dir.join(item.profile.file_name());
         // Bambu Studio keeps what it knows about syncing a profile in a file next to it.
         let info_path = (item.profile.family == Family::Bambu).then(|| profile_path.with_extension("info"));
         // Any preset of that name the tool did not write belongs to the user.
@@ -229,6 +230,10 @@ fn install_checked(
     fs::create_dir_all(&target_dir).map_err(Error::write(&target_dir))?;
     let installed_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     for (item, profile_path, info_path) in &targets {
+        // PrusaSlicer 3 keeps a folder per vendor, which is not there until something is saved.
+        if let Some(folder) = profile_path.parent() {
+            fs::create_dir_all(folder).map_err(Error::write(folder))?;
+        }
         write_atomically(profile_path, item.profile.file_text().as_bytes())?;
         if let Some(info_path) = info_path {
             write_atomically(info_path, PresetInfo::new_unsynced().to_string().as_bytes())?;
@@ -678,6 +683,18 @@ pub fn export_bundles(profiles: &[FilamentProfile], out_dir: &Path, user_id: Opt
         profile.validate()?;
     }
     fs::create_dir_all(out_dir).map_err(Error::write(out_dir))?;
+    if profiles.iter().any(|profile| profile.prusa3.is_some()) {
+        // PrusaSlicer 3 has a file per preset and nothing to import one with: the file itself
+        // is what goes in its settings folder.
+        let mut written = Vec::new();
+        for profile in profiles {
+            let name = profile.file_name();
+            let path = out_dir.join(name.rsplit('/').next().unwrap_or(&name));
+            fs::write(&path, profile.file_text()).map_err(Error::write(&path))?;
+            written.push(path);
+        }
+        return Ok(written);
+    }
     if profiles.iter().any(|profile| profile.family == Family::Prusa) {
         return export_config_bundles(profiles, out_dir);
     }
@@ -1133,6 +1150,97 @@ mod tests {
         // Only the filament folder is swapped; the rest of PrusaSlicer's settings are as they were.
         assert!(slicer.conf_path().exists() && slicer.config_dir.join("vendor/PrusaResearch.ini").exists());
         assert!(!slicer.config_dir.join("filament.toona-restoring").exists() && !slicer.config_dir.join("filament.toona-replaced").exists());
+    }
+
+    fn prusa3_slicer(temp: &Path) -> Slicer {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/PrusaSlicer3");
+        let target = temp.join("PrusaSlicer3-dev");
+        copy_dir(&source, &target);
+        Slicer::at(SlicerKind::PrusaSlicer3, target).unwrap()
+    }
+
+    /// A preset under this name, as one built on the MK3S's generic PLA would be.
+    fn prusa3_planned(slicer: &Slicer, name: &str) -> PlannedProfile {
+        let library = slicer.system_library().unwrap();
+        let (base, printer) = ("Generic PLA@MK2.5_MK3 0.4", "Original Prusa i3 MK3S & MK3S+");
+        let profile = FilamentProfile {
+            family: Family::Prusa,
+            name: name.to_string(),
+            from: "User".to_string(),
+            inherits: base.to_string(),
+            version: String::new(),
+            filament_id: String::new(),
+            filament_settings_id: Vec::new(),
+            compatible_printers: Vec::new(),
+            filament_vendor: vec!["Test".to_string()],
+            filament_type: vec!["PLA".to_string()],
+            settings: library.base_settings(base).unwrap(),
+            prusa3: library.prusa3_shape(base, printer),
+        };
+        PlannedProfile { catalogue_key: "test/PLA/test".into(), printer: printer.into(), profile, recipe: None }
+    }
+
+    #[test]
+    fn a_prusaslicer_3_preset_is_one_yaml_file_in_its_vendors_folder_and_comes_out_again_cleanly() {
+        let temp = tempfile::tempdir().unwrap();
+        let slicer = prusa3_slicer(temp.path());
+        let conf = slicer.conf().unwrap();
+        let dirs = AppDirs::under(&temp.path().join("toona"));
+        let before = snapshot(&slicer.config_dir);
+        let planned = [prusa3_planned(&slicer, "Test PLA 2.0 @MK2.5_MK3 0.4")];
+
+        let running = install_checked(&slicer, &conf, &dirs, &planned, InstallOptions::default(), true);
+        assert!(matches!(running, Err(Error::SlicerRunning("PrusaSlicer 3"))));
+        assert_eq!(snapshot(&slicer.config_dir), before);
+
+        let report = install_checked(&slicer, &conf, &dirs, &planned, InstallOptions::default(), false).unwrap();
+        let file = slicer.user_root().join("prusa-research-fff/PrusaResearch/filament-Test PLA 2.0 @MK2.5_MK3 0.4.yaml");
+        assert_eq!(report.files, [file.clone()], "no sidecar: PrusaSlicer has no cloud copy to track");
+        assert!(!report.will_cloud_sync);
+        assert_eq!(fs::read_to_string(&file).unwrap(), planned[0].profile.file_text());
+
+        let manifest = Manifest::load(&dirs).unwrap();
+        let installed = &manifest.profiles[0];
+        assert_eq!(installed.slicer, "prusa-slicer-3");
+        assert_eq!(installed.alias, "Test PLA 2.0");
+        assert_eq!(installed.profile_file(), Some(&file));
+        let listed: Vec<String> = slicer.user_filaments(&conf).unwrap().into_iter().map(|f| f.name).collect();
+        assert_eq!(listed, ["My Own PLA", "Test PLA 2.0 @MK2.5_MK3 0.4"]);
+
+        // The user's own preset of that name is never written over.
+        let clash = [prusa3_planned(&slicer, "My Own PLA")];
+        let refused = install_checked(&slicer, &conf, &dirs, &clash, InstallOptions::default(), false);
+        assert!(matches!(refused, Err(Error::ForeignFile { .. })));
+
+        // A setting changed in place keeps the file, its name, and each value's kind.
+        let mut edited = FilamentProfile::read(&file).unwrap();
+        edited.settings.insert("temperature".into(), "220".into());
+        let updated = update_checked(&slicer, &conf, &dirs, &edited, None, InstallOptions::default(), false).unwrap();
+        assert_eq!(updated.files, [file.clone()]);
+        let again = FilamentProfile::read(&file).unwrap();
+        assert_eq!(again.settings["temperature"], "220");
+        assert_eq!(again.prusa3.as_ref().unwrap().typed["temperature"], 220, "a number, not text");
+        assert_eq!(again.inherits, "Generic PLA@MK2.5_MK3 0.4", "and it still says what it was built on");
+
+        // What Toona added and what the user made go out together, behind one backup.
+        let names = ["Test PLA 2.0 @MK2.5_MK3 0.4".to_string(), "My Own PLA".to_string()];
+        let removed = remove_many_checked(&slicer, &conf, &dirs, &names, false).unwrap();
+        assert_eq!(removed.removed.len(), 2);
+        assert!(slicer.user_filaments(&conf).unwrap().is_empty());
+        assert!(Manifest::load(&dirs).unwrap().profiles.is_empty());
+
+        // Restoring that backup puts back the files and Toona's record of its own.
+        restore_checked(&slicer, &dirs, &removed.backup.unwrap(), false).unwrap();
+        let back: Vec<String> = slicer.user_filaments(&conf).unwrap().into_iter().map(|f| f.name).collect();
+        assert_eq!(back, ["My Own PLA", "Test PLA 2.0 @MK2.5_MK3 0.4"]);
+        assert_eq!(Manifest::load(&dirs).unwrap().profiles.len(), 1);
+        // Only the user's presets are swapped; the rest of PrusaSlicer 3's settings are as they were.
+        assert!(slicer.config_dir.join("physical_printer").is_dir() && slicer.config_dir.join("presets/local").is_dir());
+
+        // Sent somewhere else, a preset is its own file.
+        let written = export_bundles(&[planned[0].profile.clone()], &temp.path().join("out"), None).unwrap();
+        assert_eq!(written, [temp.path().join("out/filament-Test PLA 2.0 @MK2.5_MK3 0.4.yaml")]);
+        assert_eq!(fs::read_to_string(&written[0]).unwrap(), planned[0].profile.file_text());
     }
 
     #[test]

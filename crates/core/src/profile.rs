@@ -46,6 +46,11 @@ pub struct FilamentProfile {
     /// Every other filament option: strings, or arrays of strings.
     #[serde(flatten)]
     pub settings: BTreeMap<String, Value>,
+    /// Set for a PrusaSlicer 3 preset, which is kept as YAML: where its file goes, and
+    /// each setting as the file has it. The settings above are the same lines of text a
+    /// PrusaSlicer 2 preset has.
+    #[serde(skip)]
+    pub prusa3: Option<crate::prusa3::Shape>,
 }
 
 impl FilamentProfile {
@@ -62,7 +67,16 @@ impl FilamentProfile {
     pub fn extension(&self) -> &'static str {
         match self.family {
             Family::Bambu => "json",
+            Family::Prusa if self.prusa3.is_some() => "yaml",
             Family::Prusa => "ini",
+        }
+    }
+
+    /// The file the slicer keeps it in, under the folder its filaments go in.
+    pub fn file_name(&self) -> String {
+        match &self.prusa3 {
+            Some(shape) => crate::prusa3::file_name(shape, &self.name),
+            None => format!("{}.{}", self.file_stem(), self.extension()),
         }
     }
 
@@ -70,7 +84,17 @@ impl FilamentProfile {
     pub fn file_text(&self) -> String {
         match self.family {
             Family::Bambu => self.to_json(),
-            Family::Prusa => self.to_ini(),
+            Family::Prusa => match &self.prusa3 {
+                Some(shape) => crate::prusa3::file_text(
+                    &self.name,
+                    &self.inherits,
+                    self.filament_vendor.first().map(String::as_str).unwrap_or_default(),
+                    self.filament_type.first().map(String::as_str).unwrap_or_default(),
+                    &self.settings,
+                    shape,
+                ),
+                None => self.to_ini(),
+            },
         }
     }
 
@@ -79,6 +103,8 @@ impl FilamentProfile {
         let text = std::fs::read_to_string(path).ok()?;
         if path.extension().is_some_and(|ext| ext == "ini") {
             Some(Self::from_ini(&path.file_stem()?.to_string_lossy(), &text))
+        } else if path.extension().is_some_and(|ext| ext == "yaml") {
+            Self::from_yaml(&text, &crate::prusa3::folder_of(path))
         } else {
             Self::from_json(&text).ok()
         }
@@ -106,7 +132,35 @@ impl FilamentProfile {
             filament_vendor: vec![vendor],
             filament_type: vec![filament_type],
             settings,
+            prusa3: None,
         }
+    }
+
+    /// A PrusaSlicer 3 preset from the text of its file. `folder` is where the file is
+    /// under the user's presets.
+    pub fn from_yaml(text: &str, folder: &str) -> Option<Self> {
+        let read = crate::prusa3::read(text, folder)?;
+        let mut settings = read.settings;
+        let mut take = |key: &str| match settings.remove(key) {
+            Some(Value::String(text)) => text,
+            _ => String::new(),
+        };
+        let vendor = take("filament_vendor");
+        let filament_type = take("filament_type");
+        Some(Self {
+            family: Family::Prusa,
+            name: read.name,
+            from: "User".to_string(),
+            inherits: read.base,
+            version: String::new(),
+            filament_id: String::new(),
+            filament_settings_id: Vec::new(),
+            compatible_printers: Vec::new(),
+            filament_vendor: vec![vendor],
+            filament_type: vec![filament_type],
+            settings,
+            prusa3: Some(read.shape),
+        })
     }
 
     /// The file contents as PrusaSlicer writes them: one `key = value` line per setting, sorted.

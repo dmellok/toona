@@ -45,6 +45,7 @@ enum SlicerArg {
     Creality,
     Flash,
     Prusa,
+    Prusa3,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -224,6 +225,7 @@ fn open(cli: &Cli, dirs: AppDirs) -> Result<Context_> {
         SlicerArg::Creality => SlicerKind::CrealityPrint,
         SlicerArg::Flash => SlicerKind::FlashStudio,
         SlicerArg::Prusa => SlicerKind::PrusaSlicer,
+        SlicerArg::Prusa3 => SlicerKind::PrusaSlicer3,
     };
     let slicer = match &cli.config_dir {
         Some(dir) => Slicer::at(kind, dir)?,

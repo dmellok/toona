@@ -454,9 +454,10 @@ impl Backend {
     pub fn set_slicer_folder(&self, id: &str, picked: &std::path::Path) -> UiResult<Status> {
         let kind = SlicerKind::from_id(id).ok_or_else(|| other(format!("Toona doesn't work with \"{id}\".")))?;
         let slicer = Slicer::in_folder(kind, picked).map_err(|_| {
-            let marker = match kind.family() {
-                Family::Bambu => "a folder named \"system\"",
-                Family::Prusa => "a file named PrusaSlicer.ini",
+            let marker = match kind {
+                SlicerKind::PrusaSlicer3 => "a folder named \"presets\"",
+                _ if kind.family() == Family::Prusa => "a file named PrusaSlicer.ini",
+                _ => "a folder named \"system\"",
             };
             other(format!(
                 "That doesn't look like {}'s settings folder: it should hold {marker}. In {}, Help, Show Configuration Folder opens the right one.",
@@ -1340,17 +1341,17 @@ impl Backend {
 
     /// How Toona's own profile for a filament did on one printer model and nozzle.
     pub fn standard_score(&self, key: &str, model: &str, nozzle: &str) -> UiResult<crate::community::Standard> {
-        self.community.standard(key, model, nozzle, self.kind().id())
+        self.community.standard(key, model, nozzle, self.kind().shared_id())
     }
 
     /// Says how printing with Toona's own profile went.
     pub fn confirm_standard(&self, key: &str, outcome: &str, model: &str, nozzle: &str) -> UiResult<crate::community::Standard> {
-        self.community.confirm_standard(key, outcome, model, nozzle, self.kind().id())
+        self.community.confirm_standard(key, outcome, model, nozzle, self.kind().shared_id())
     }
 
     /// Profiles people shared for a filament on one printer model and nozzle, best first.
     pub fn community(&self, key: &str, model: &str, nozzle: &str) -> UiResult<Vec<SharedDto>> {
-        let versions = self.community.versions(key, model, nozzle, self.kind().id())?;
+        let versions = self.community.versions(key, model, nozzle, self.kind().shared_id())?;
         let studio = self.studio().ok();
         Ok(versions.into_iter().map(|version| self.shared_dto(studio.as_ref(), version)).collect())
     }
@@ -1448,7 +1449,7 @@ impl Backend {
             },
             "printer": printer.model,
             "nozzle": printer.nozzle,
-            "slicer": self.kind().id(),
+            "slicer": self.kind().shared_id(),
             "parent_preset": recipe.parent,
             "changes": changes,
             "note": note.trim(),

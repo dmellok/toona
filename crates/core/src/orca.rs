@@ -117,11 +117,15 @@ pub(crate) fn load(system_dir: &Path) -> Result<Loaded> {
             }
             filaments.entry(key).or_insert(preset);
         }
+        let by_name: HashMap<&str, &Map<String, Value>> =
+            vendor.machines.iter().filter_map(|preset| Some((preset.get("name")?.as_str()?, preset))).collect();
         for preset in &vendor.machines {
-            let text = |key: &str| preset.get(key).and_then(Value::as_str);
             if !selectable(preset) {
                 continue;
             }
+            // A printer may leave its model or nozzle to the preset it is built on: Qidi's
+            // 0.4 nozzle presets take theirs from the one all its printers share.
+            let text = |key: &str| inherited(&by_name, preset, key);
             if let (Some(name), Some(model), Some(nozzle)) = (text("name"), text("printer_model"), text("printer_variant")) {
                 machines.push(MachinePreset {
                     name: name.to_string(),
@@ -185,6 +189,19 @@ pub(crate) fn user_printers(machine_dir: &Path, system: &[MachinePreset]) -> Vec
     found.sort_by(|a, b| a.machine.name.cmp(&b.machine.name));
     found.dedup_by(|a, b| a.machine.name == b.machine.name);
     found
+}
+
+/// A printer preset's own value for `key`, or that of the nearest preset it is built on that has one.
+fn inherited<'a>(by_name: &HashMap<&str, &'a Map<String, Value>>, preset: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    let mut current = preset;
+    // Deep enough for any vendor's presets, and an end to two that name each other.
+    for _ in 0..32 {
+        if let Some(found) = current.get(key).and_then(Value::as_str).filter(|found| !found.is_empty()) {
+            return Some(found);
+        }
+        current = by_name.get(current.get("inherits")?.as_str()?)?;
+    }
+    None
 }
 
 fn selectable(preset: &Map<String, Value>) -> bool {
@@ -624,6 +641,43 @@ mod tests {
         // One made from a system printer also gets that printer's, and those first.
         assert_eq!(library.filaments_for_printer("Test Printer tuned"), ["Test PLA @Test Printer 0.4 nozzle", "Open PLA @System"]);
         assert_eq!(library.filaments_for_printer("Test Printer 0.4 nozzle"), ["Test PLA @Test Printer 0.4 nozzle", "Open PLA @System"]);
+    }
+
+    #[test]
+    fn a_printer_takes_its_model_and_nozzle_from_the_preset_it_is_built_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let system = dir.path().join("system");
+        let machines = dir.path().join("user/default/machine");
+        fs::create_dir_all(system.join("Maker/machine")).unwrap();
+        fs::create_dir_all(&machines).unwrap();
+        fs::write(system.join("Maker.json"), r#"{ "name": "Maker", "version": "01.02.03.04" }"#).unwrap();
+        let write = |file: &str, text: &str| fs::write(system.join("Maker/machine").join(file), text).unwrap();
+        // As Qidi has it: the nozzle every printer starts with is said once, for all of them.
+        write("common.json", r#"{ "type": "machine", "name": "fdm_common", "instantiation": "false", "printer_variant": "0.4" }"#);
+        write("model.json", r#"{ "type": "machine", "name": "fdm_plus", "inherits": "fdm_common", "instantiation": "false", "printer_model": "Maker Plus" }"#);
+        write("04.json", r#"{ "type": "machine", "name": "Maker Plus 0.4 nozzle", "inherits": "fdm_plus", "instantiation": "true" }"#);
+        write("06.json", r#"{ "type": "machine", "name": "Maker Plus 0.6 nozzle", "inherits": "fdm_plus", "instantiation": "true", "printer_variant": "0.6" }"#);
+        // Two presets that name each other, and one built on nothing that is there, are passed over.
+        write("a.json", r#"{ "type": "machine", "name": "Loop A", "inherits": "Loop B", "instantiation": "true" }"#);
+        write("b.json", r#"{ "type": "machine", "name": "Loop B", "inherits": "Loop A", "instantiation": "true" }"#);
+        write("c.json", r#"{ "type": "machine", "name": "Orphan", "inherits": "gone", "instantiation": "true" }"#);
+        fs::write(
+            machines.join("Maker Plus 0.4 nozzle - Local.json"),
+            r#"{ "name": "Maker Plus 0.4 nozzle - Local", "from": "User", "inherits": "Maker Plus 0.4 nozzle" }"#,
+        )
+        .unwrap();
+
+        let library = crate::system::SystemLibrary::load_orca(&system, Some(&machines)).unwrap();
+        let found: Vec<(&str, &str, &str)> =
+            library.machines().iter().map(|machine| (machine.name.as_str(), machine.model.as_str(), machine.nozzle.as_str())).collect();
+        assert_eq!(
+            found,
+            [
+                ("Maker Plus 0.4 nozzle", "Maker Plus", "0.4"),
+                ("Maker Plus 0.4 nozzle - Local", "Maker Plus", "0.4"),
+                ("Maker Plus 0.6 nozzle", "Maker Plus", "0.6"),
+            ]
+        );
     }
 
     #[test]

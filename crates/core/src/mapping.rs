@@ -320,6 +320,7 @@ pub fn build_profile_with_recipe(
         filament_vendor: vec![filament.brand.clone()],
         filament_type: vec![filament_type],
         settings,
+        prusa3: None,
     };
     profile.validate()?;
     Ok((profile, recipe))
@@ -379,8 +380,11 @@ fn build_prusa_profile(library: &SystemLibrary, request: &ProfileRequest) -> Res
             "PrusaSlicer already has a preset of its own called \"{name}\". Pick a colour, or give yours another name."
         )));
     }
+    // PrusaSlicer 3 keeps a preset as YAML, in a folder for the printer's vendor.
+    let prusa3 = library.prusa3_shape(&base_name, request.printer);
     let profile = FilamentProfile {
         family: Family::Prusa,
+        prusa3,
         name,
         from: "User".to_string(),
         inherits: base_name,

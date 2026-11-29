@@ -421,7 +421,9 @@ fn tokens(source: &str) -> Option<Vec<Token>> {
             found.push(Token::Number(chars[start..at].iter().collect()));
         } else if c.is_alphabetic() || c == '_' {
             let start = at;
-            while at < chars.len() && (chars[at].is_alphanumeric() || chars[at] == '_') {
+            // PrusaSlicer 3 names what it asks about in parts: `printer.base_model`.
+            let dotted = |at: usize| chars[at] == '.' && chars.get(at + 1).is_some_and(|next| next.is_alphabetic() || *next == '_');
+            while at < chars.len() && (chars[at].is_alphanumeric() || chars[at] == '_' || dotted(at)) {
                 at += 1;
             }
             found.push(Token::Word(chars[start..at].iter().collect()));

@@ -1,0 +1,28 @@
+kind: vendor
+id: PrusaResearch
+name: Prusa Research FFF
+version: 1.0.22
+features:
+  tool:
+    nozzle_high_flow:
+      default: false
+    nozzle_diameter:
+      default: 0.4
+---
+kind: printer
+technology: FFF
+name: Prusa MK3S & MK3S+
+id: MK3S
+model:
+  base_model: MK3
+  model: MK3S
+tool_count: 1
+---
+kind: printer
+technology: FFF
+name: Prusa CORE One & One+
+id: COREONE
+model:
+  base_model: COREONE
+  model: COREONE
+tool_count: 1

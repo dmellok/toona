@@ -1,0 +1,28 @@
+{
+ "physical_printer_user_given_name": "Workshop CORE One",
+ "physical_printer_host": "",
+ "type": "FileSystemExport",
+ "physical_printer_uuid": "11111111-aaaa-4bbb-8ccc-000000000002",
+ "hw_config": {
+  "config_id": "22222222-aaaa-4bbb-8ccc-000000000002",
+  "printer_id": "COREONE",
+  "vendor_id": "PrusaResearch",
+  "repo_id": "prusa-research-fff",
+  "repo_version": "1.0.22",
+  "config_name": "Prusa CORE One & One+ 0.4 HF",
+  "technology": "fff",
+  "model": "COREONE",
+  "base_model": "COREONE",
+  "tool_count": 1,
+  "features": {
+   "supports_high_flow_nozzle": true,
+   "supports_mmu3_8bit": false,
+   "input_shaper": true
+  },
+  "tools": {
+   "0": { "type": "print_head", "id": "0.4HF", "name": "0.4 HF", "features": { "nozzle_high_flow": true, "nozzle_diameter": 0.4 } }
+  },
+  "sheet": { "id": "satin", "name": "Satin", "type": "satin", "features": { "cold": false } },
+  "legacy_printer_model": "COREONE"
+ }
+}

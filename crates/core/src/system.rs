@@ -142,6 +142,10 @@ pub struct SystemLibrary {
     /// OrcaSlicer: for each printer the user made from a system one, that system printer.
     /// It is offered the filaments made for its parent as well as its own.
     parents: HashMap<String, String>,
+    /// PrusaSlicer 3: each filament preset's settings as its file has them, and for each
+    /// printer the folder its vendor's presets are kept in. Empty for every other slicer.
+    typed: HashMap<String, BTreeMap<String, Value>>,
+    folders: HashMap<String, String>,
 }
 
 impl SystemLibrary {
@@ -236,6 +240,41 @@ impl SystemLibrary {
             printer_presets: loaded.printer_presets,
             ..Self::default()
         })
+    }
+
+    /// Loads the printers the user added to PrusaSlicer 3 and the filaments its preset
+    /// trees give each of them. From there on it is a PrusaSlicer library like any other:
+    /// one flat preset per filament and printer, tied to printers by a condition.
+    pub fn load_prusa3(config_dir: &Path) -> Result<Self> {
+        let loaded = crate::prusa3::load(config_dir)?;
+        let mut library = Self { version: loaded.version, family: Family::Prusa, filaments: loaded.filaments, typed: loaded.typed, ..Self::default() };
+        for printer in loaded.printers {
+            library.printer_presets.insert(printer.name.clone(), printer.facts);
+            library.folders.insert(printer.name.clone(), printer.folder);
+            library.machines.push(MachinePreset {
+                name: printer.name,
+                model: printer.model,
+                nozzle: printer.nozzle,
+                model_id: printer.model_id,
+                // Set up by being there: PrusaSlicer 3 lists only the printers the user added.
+                user: true,
+            });
+        }
+        let shown = loaded.shown.into_iter().map(|(printer, names)| (printer, Arc::new(names))).collect();
+        library.shown = Mutex::new(shown);
+        Ok(library)
+    }
+
+    /// PrusaSlicer 3: the name of a printer's set-up, which is how its own tools know it.
+    pub fn printer_config_name(&self, printer: &str) -> Option<&str> {
+        self.printer_presets.get(printer)?.get(crate::prusa3::CONFIG_NAME_FACT)?.as_str()
+    }
+
+    /// What a profile built on `base` for `printer` needs to be kept in PrusaSlicer 3's
+    /// form. `None` for every other slicer.
+    pub fn prusa3_shape(&self, base: &str, printer: &str) -> Option<crate::prusa3::Shape> {
+        let folder = self.folders.get(printer)?.clone();
+        Some(crate::prusa3::Shape { folder, typed: self.typed.get(base).cloned().unwrap_or_default() })
     }
 
     pub fn machines(&self) -> &[MachinePreset] {

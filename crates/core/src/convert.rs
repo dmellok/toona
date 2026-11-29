@@ -122,6 +122,7 @@ pub fn convert_inherited_with_recipes(
                 filament_vendor: vec![vendor.clone()],
                 filament_type: filament_type.clone(),
                 settings: settings.clone(),
+                prusa3: None,
             };
             profile.validate()?;
             Ok((profile, recipe.clone()))

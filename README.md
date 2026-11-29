@@ -66,6 +66,10 @@ Both are built on OrcaSlicer, and Toona treats them the same way: it reads the p
 
 With more than one slicer installed, a menu in the header switches between them. PrusaSlicer ties a filament to printers by a condition instead of keeping a file per nozzle, so Toona builds on the preset PrusaSlicer shows for your printer and keeps that preset's condition: one filament can serve several nozzles, and where a printer needs its own it is named PrusaSlicer's way, such as `eSUN PLA+ Orange @MK4S HF0.4`. PrusaSlicer support is new and has been tried on PrusaSlicer 2.9 with Prusa's own printers.
 
+## PrusaSlicer 3
+
+PrusaSlicer 3 is still in preview, and Toona's support for it is experimental. It shows in the slicer menu as its own entry beside PrusaSlicer, and works the same way: Toona reads the printers you have added, builds on the filament PrusaSlicer 3 gives that printer and nozzle, and writes a filament of your own into its settings folder. What people shared for PrusaSlicer is offered here too, since the settings are the same. Tried on a Mac with 3.0.0-alpha15: Toona's reading of Prusa's presets was checked against PrusaSlicer 3's own for five kinds of printer, and a filament Toona wrote was loaded by it. A printer with several tools gets the filaments for its first tool only. The previews change their file format as they go, so a later one may need a newer Toona.
+
 ## What it sends
 
 Toona talks to two places: GitHub, to download the catalogue, and `api.toona.wiki`, for shared profiles, update checks and the few filaments Toona lists that the database does not have yet. On first run it asks two questions:
