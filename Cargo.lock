@@ -4858,7 +4858,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toona"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -4867,7 +4867,7 @@ dependencies = [
 
 [[package]]
 name = "toona-app"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "directories",
  "reqwest",
@@ -4885,7 +4885,7 @@ dependencies = [
 
 [[package]]
 name = "toona-core"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "chrono",
  "directories",

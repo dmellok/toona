@@ -195,6 +195,21 @@ export default function App() {
     api.inStudio().then(setInStudio).catch(() => undefined);
   }, []);
 
+  // Ctrl+W closes the window and Ctrl+Q quits, as Linux and Windows apps do. A Mac's own
+  // menu already gives Toona both, with Command.
+  useEffect(() => {
+    if (/Mac/i.test(navigator.platform)) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "w" && key !== "q") return;
+      event.preventDefault();
+      void (key === "w" ? api.closeWindow() : api.quit());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const loadCatalogue = useCallback((refresh: boolean) => {
     setLoadError(null);
     api

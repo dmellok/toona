@@ -515,6 +515,8 @@ export const api = {
   },
   /** Switches to another slicer; the answer is its status. */
   setSlicer: (id: string): Promise<Status> => (inApp ? invoke("set_slicer", { id }) : api.status()),
+  closeWindow: (): Promise<void> => (inApp ? invoke("close_window") : Promise.resolve()),
+  quit: (): Promise<void> => (inApp ? invoke("quit") : Promise.resolve()),
   /** Adds a filament the catalogue lacks, on this computer only. Answers its key. */
   addOwnFilament: (filament: OwnFilament): Promise<string> => (inApp ? invoke("add_own_filament", { filament }) : Promise.reject({ kind: "other", message: "Adding a filament needs the Toona app." })),
   removeOwnFilament: (key: string): Promise<void> => (inApp ? invoke("remove_own_filament", { key }) : Promise.resolve()),

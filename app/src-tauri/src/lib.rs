@@ -55,6 +55,18 @@ async fn reset_slicer_folder(backend: Shared<'_>, id: String) -> UiResult<api::S
     blocking(&backend, move |b| b.reset_slicer_folder(&id)).await
 }
 
+/// Closes the window, for the keyboard shortcut. On a Mac the app's menu does this.
+#[tauri::command]
+fn close_window(window: tauri::Window) {
+    let _ = window.close();
+}
+
+/// Quits Toona, for the keyboard shortcut. On a Mac the app's menu does this.
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 async fn add_own_filament(backend: Shared<'_>, filament: toona_core::OwnFilament) -> UiResult<String> {
     blocking(&backend, move |b| b.add_own_filament(filament)).await
@@ -343,6 +355,8 @@ pub fn run() {
             set_slicer,
             choose_slicer_folder,
             reset_slicer_folder,
+            close_window,
+            quit,
             add_own_filament,
             remove_own_filament,
             suggest_own_filament,
