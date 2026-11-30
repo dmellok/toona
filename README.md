@@ -13,6 +13,7 @@
   <a href="https://github.com/dmellok/toona/releases"><img src="https://img.shields.io/github/v/release/dmellok/toona?include_prereleases&label=download&color=15171A" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-15171A" alt="macOS, Windows and Linux">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-15171A" alt="Licence: AGPL 3.0"></a>
+  <a href="https://github.com/sponsors/dmellok"><img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-15171A" alt="Sponsor"></a>
 </p>
 
 ![Toona's Browse view: a search for Polymaker, cards for each filament, and Polylite PLA in Azure Blue ready to add to Bambu Studio](.github/readme/browse.png)
@@ -118,6 +119,12 @@ npx tauri build    # make Toona.app and a .dmg
 ```
 
 A release build also signs the update file, which needs the maintainers' signing key in `TAURI_SIGNING_PRIVATE_KEY`. Without it, add `--config '{"bundle":{"createUpdaterArtifacts":false}}'`.
+
+## Support
+
+If Toona is useful to you, sponsoring helps keep it independent and actively maintained.
+
+**[Sponsor on GitHub](https://github.com/sponsors/dmellok)** · **[Support on Ko-fi](https://ko-fi.com/dmellok)**
 
 ## Licence
 
