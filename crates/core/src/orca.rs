@@ -634,7 +634,8 @@ mod tests {
         let own = library.machine("Anet A8 0.4 nozzle").unwrap();
         assert_eq!((own.model.as_str(), own.nozzle.as_str(), own.user), ("Anet A8", "0.4", true));
         let tuned = library.machine("Test Printer tuned").unwrap();
-        assert_eq!((tuned.model.as_str(), tuned.nozzle.as_str(), tuned.user), ("Test Printer", "0.4", true));
+        // It has the nozzle of the printer it was made from, so it is listed apart from it.
+        assert_eq!((tuned.model.as_str(), tuned.nozzle.as_str(), tuned.user), ("Test Printer tuned", "0.4", true));
 
         // A printer of its own gets the filaments open to every printer.
         assert_eq!(library.filaments_for_printer("Anet A8 0.4 nozzle"), ["Open PLA @System"]);
@@ -674,7 +675,7 @@ mod tests {
             found,
             [
                 ("Maker Plus 0.4 nozzle", "Maker Plus", "0.4"),
-                ("Maker Plus 0.4 nozzle - Local", "Maker Plus", "0.4"),
+                ("Maker Plus 0.4 nozzle - Local", "Maker Plus 0.4 nozzle - Local", "0.4"),
                 ("Maker Plus 0.6 nozzle", "Maker Plus", "0.6"),
             ]
         );

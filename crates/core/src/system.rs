@@ -203,7 +203,14 @@ impl SystemLibrary {
             if let Some(parent) = printer.parent {
                 parents.insert(printer.machine.name.clone(), parent);
             }
-            machines.push(printer.machine);
+            let mut machine = printer.machine;
+            // A printer saved from a system one is the same model with the same nozzle. Listed
+            // under that model it could not be told from the one it was made from, so it is
+            // listed as a printer of its own, under its own name.
+            if machines.iter().any(|other| other.model == machine.model && other.nozzle == machine.nozzle) {
+                machine.model = machine.name.clone();
+            }
+            machines.push(machine);
         }
         machines.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(Self { version: loaded.version, filaments: loaded.filaments, machines, open_to_all: true, parents, ..Self::default() })
