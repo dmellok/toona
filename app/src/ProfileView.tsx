@@ -161,7 +161,7 @@ function Layers({ profile }: { profile: Profile }) {
   );
 }
 
-const UNSAFE = "#B45309";
+const UNSAFE = "var(--unsafe)";
 
 /** How many decimal places a step implies, so 0.96 + 0.01 shows as 0.97 and not 0.9700000001. */
 const places = (step: number) => (String(step).split(".")[1] ?? "").length;
@@ -252,7 +252,7 @@ function Editor({
                 const error = problem(setting);
                 const safeMax = safeMaxOf(setting);
                 const unsafe = valid && safeMax !== null && number > safeMax;
-                const colour = unsafe ? UNSAFE : changed ? ink : "#15171A";
+                const colour = unsafe ? UNSAFE : changed ? ink : "var(--ink)";
                 const source: Kind = changed ? target : (setting.layer ?? "material");
 
                 // The track shows ten steps either side of where the value started, clipped to what is allowed.

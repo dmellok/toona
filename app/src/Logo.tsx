@@ -2,7 +2,7 @@
 export function Logo({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" style={{ flex: "0 0 auto" }}>
-      <rect width="16" height="16" rx="3.6" fill="#15171A" />
+      <rect width="16" height="16" rx="3.6" style={{ fill: "var(--logo)" }} />
       <rect x="4" y="4" width="6" height="2" rx="1" fill="#F0475B" />
       <rect x="2" y="7" width="8.75" height="2" rx="1" fill="#F2B70A" />
       <rect x="4" y="10" width="6" height="2" rx="1" fill="#39B9DB" />

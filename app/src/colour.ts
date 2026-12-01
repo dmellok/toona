@@ -36,16 +36,19 @@ export function fill(hexes: string[], gradual: boolean, angle = 90): string {
   return `linear-gradient(${angle}deg, ${stops.join(", ")})`;
 }
 
+/** The edge of a dark colour: its own, except in the dark, where a near-black one would be lost against the card. */
+const edge = (hex: string) => (brightness(hex) < 0.2 ? `var(--dark-edge, ${hex})` : hex);
+
 const all = (colours: Colours): string[] => (colours.hexes?.length ? colours.hexes : colours.hex ? [colours.hex] : []);
 
 /** Styles for a block filled with a filament's colours, with readable text and a visible edge. */
 export function swatchStyle(colours: Colours | string | null): React.CSSProperties {
   const hexes = typeof colours === "string" ? [colours] : colours ? all(colours) : [];
-  if (hexes.length === 0) return { background: "#E4E4DF", color: INK, borderColor: "#C9C9C3" };
+  if (hexes.length === 0) return { background: "var(--hairline)", color: "var(--ink)", borderColor: "var(--line)" };
   const gradual = typeof colours === "object" && colours !== null && colours.gradual === true;
   // Text sits at the top left, over the first colour of a blend, or over all of a banded one.
   const light = hexes.length > 1 && !gradual ? hexes.every(isLight) : isLight(hexes[0]);
-  const style: React.CSSProperties = { background: fill(hexes, gradual, 135), color: light ? INK : "#FFFFFF", borderColor: light ? "#C9C9C3" : hexes[0] };
+  const style: React.CSSProperties = { background: fill(hexes, gradual, 135), color: light ? INK : "#FFFFFF", borderColor: light ? "#C9C9C3" : edge(hexes[0]) };
   // Over several colours of mixed brightness neither ink reads everywhere, so the text gets an outline.
   if (hexes.length > 1 && hexes.some(isLight) !== hexes.every(isLight)) {
     style.color = "#FFFFFF";
@@ -58,7 +61,7 @@ export function swatchStyle(colours: Colours | string | null): React.CSSProperti
 /** Styles for a small colour dot; pale colours get an edge so they show on white. */
 export function dotStyle(colours: Colours | string | null): React.CSSProperties {
   const hexes = typeof colours === "string" ? [colours] : colours ? all(colours) : [];
-  if (hexes.length === 0) return { background: "#E4E4DF", borderStyle: "dashed", borderColor: "#8B8F94" };
+  if (hexes.length === 0) return { background: "var(--hairline)", borderStyle: "dashed", borderColor: "var(--dim)" };
   const gradual = typeof colours === "object" && colours !== null && colours.gradual === true;
-  return { background: fill(hexes, gradual, 135), borderColor: hexes.some(isLight) ? "#B5B5AF" : hexes[0] };
+  return { background: fill(hexes, gradual, 135), borderColor: hexes.some(isLight) ? "var(--dim-line)" : edge(hexes[0]) };
 }

@@ -6,10 +6,118 @@
   --line: #c9c9c3;
   --hairline: #e4e4df;
   --warn: #8a4b00;
+  --on-ink: #ffffff;
+  --soft: #4f5459;
+  --tag: #ededea;
+  --dim: #8b8f94;
+  --dim-line: #b5b5ae;
+  --warn-bg: #fbe9da;
+  --unsafe: #b45309;
+  --unsafe-bg: #f3c99b;
+  --ok: #0b6b57;
+  --official: #2b4bee;
+  --scrim: rgba(21, 23, 26, 0.45);
+  --pla-bg: #e3f1e6;
+  --pla: #1f5a33;
+  --petg-bg: #e1ecf8;
+  --petg: #1d4e86;
+  --abs-bg: #fbe9da;
+  --abs: #8a4b00;
+  --tpu-bg: #eee6fa;
+  --tpu: #5b2ea6;
+  --eng-bg: #ece9e2;
+  --eng: #4a4338;
+  --kind-material: #6b7076;
+  --kind-manufacturer: #15171a;
+  --kind-colour: #7c3aed;
+  --kind-community: #2b4bee;
+  --kind-you: #0b6b57;
+  --logo: #15171a;
   --display: "Bricolage Grotesque Variable", "Bricolage Grotesque", sans-serif;
   --text: "Inter Variable", Inter, system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
   color-scheme: light;
+}
+
+/* Dark: what the system asks for unless Settings says otherwise, or what Settings says. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #131416;
+    --card: #1d1f23;
+    --ink: #ecece8;
+    --on-ink: #15171a;
+    --muted: #a0a5ab;
+    --soft: #b4b8bd;
+    --line: #3d4046;
+    --hairline: #2a2c31;
+    --tag: #2e3136;
+    --dim: #7d8288;
+    --dim-line: #565a61;
+    --warn: #f0a04b;
+    --warn-bg: #3d2a17;
+    --unsafe: #f59e0b;
+    --unsafe-bg: #6b4a1e;
+    --ok: #4fd1b0;
+    --official: #8da2fb;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --pla-bg: #1c3325;
+    --pla: #9fd8b1;
+    --petg-bg: #1a2c42;
+    --petg: #9cc4f0;
+    --abs-bg: #3d2a17;
+    --abs: #f0b77a;
+    --tpu-bg: #2c2144;
+    --tpu: #c6adf5;
+    --eng-bg: #33302a;
+    --eng: #cfc6b6;
+    --kind-material: #9aa0a6;
+    --kind-manufacturer: #ecece8;
+    --kind-colour: #b197fc;
+    --kind-community: #8da2fb;
+    --kind-you: #4fd1b0;
+    --logo: #2a2d33;
+    --dark-edge: #4a4e55;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ground: #131416;
+  --card: #1d1f23;
+  --ink: #ecece8;
+  --on-ink: #15171a;
+  --muted: #a0a5ab;
+  --soft: #b4b8bd;
+  --line: #3d4046;
+  --hairline: #2a2c31;
+  --tag: #2e3136;
+  --dim: #7d8288;
+  --dim-line: #565a61;
+  --warn: #f0a04b;
+  --warn-bg: #3d2a17;
+  --unsafe: #f59e0b;
+  --unsafe-bg: #6b4a1e;
+  --ok: #4fd1b0;
+  --official: #8da2fb;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --pla-bg: #1c3325;
+  --pla: #9fd8b1;
+  --petg-bg: #1a2c42;
+  --petg: #9cc4f0;
+  --abs-bg: #3d2a17;
+  --abs: #f0b77a;
+  --tpu-bg: #2c2144;
+  --tpu: #c6adf5;
+  --eng-bg: #33302a;
+  --eng: #cfc6b6;
+  --kind-material: #9aa0a6;
+  --kind-manufacturer: #ecece8;
+  --kind-colour: #b197fc;
+  --kind-community: #8da2fb;
+  --kind-you: #4fd1b0;
+  --logo: #2a2d33;
+  --dark-edge: #4a4e55;
+  color-scheme: dark;
 }
 
 * {
@@ -183,7 +291,7 @@ ol {
 .pill[aria-pressed="true"] {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .pill .mono {
@@ -271,7 +379,7 @@ ol {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #4f5459;
+  color: var(--soft);
   font-weight: 500;
 }
 
@@ -295,7 +403,7 @@ ol {
 .chip[aria-pressed="true"] {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 select.chip {
@@ -308,7 +416,7 @@ select.chip {
 select.chip.on {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .empty {
@@ -502,7 +610,7 @@ select.chip.on {
 }
 
 .colour[aria-pressed="true"] span {
-  border: 2px solid #fff;
+  border: 2px solid var(--card);
   box-shadow: 0 0 0 2px var(--ink);
 }
 
@@ -587,7 +695,7 @@ select.chip.on {
 .nozzle[aria-pressed="true"] {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .profile-name {
@@ -614,7 +722,7 @@ select.chip.on {
   border: 0;
   border-radius: 14px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-size: 16px;
   font-weight: 600;
   display: flex;
@@ -844,7 +952,7 @@ button.title:hover {
 .tag.material {
   border-color: transparent;
   border-radius: 6px;
-  background: #ededea;
+  background: var(--tag);
   color: var(--ink);
 }
 
@@ -862,7 +970,7 @@ button.tag.add:hover:not(:disabled) {
 
 .tag.warn {
   border-color: transparent;
-  background: #fbe9da;
+  background: var(--warn-bg);
   color: var(--warn);
 }
 
@@ -878,7 +986,7 @@ button.tag.add:hover:not(:disabled) {
   padding: 10px 10px 10px 18px;
   border-radius: 16px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -974,7 +1082,7 @@ button.tag {
 button.tag[aria-pressed="true"] {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .tag.toona {
@@ -1106,7 +1214,7 @@ button.tag[aria-pressed="true"] {
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-size: 12px;
   font-weight: 500;
 }
@@ -1196,7 +1304,7 @@ button.tag[aria-pressed="true"] {
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgba(21, 23, 26, 0.45);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1257,7 +1365,7 @@ button.tag[aria-pressed="true"] {
 .sheet-buttons button.go {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .check {
@@ -1465,11 +1573,11 @@ button.tag[aria-pressed="true"] {
 }
 
 .badge-tested {
-  color: #0b6b57;
+  color: var(--ok);
 }
 
 .badge-official {
-  color: #2b4bee;
+  color: var(--official);
 }
 
 .shared-note {
@@ -1513,7 +1621,7 @@ button.tag[aria-pressed="true"] {
 .shared-votes .icon-button[aria-pressed="true"] {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .shared-changes {
@@ -1685,7 +1793,7 @@ button.tag[aria-pressed="true"] {
   border: 0;
   border-radius: 999px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-weight: 600;
 }
 
@@ -1822,7 +1930,7 @@ button.tag[aria-pressed="true"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-ink);
   font-size: 13px;
   font-weight: 500;
 }
@@ -1876,7 +1984,7 @@ button.tag[aria-pressed="true"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-ink);
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
@@ -1919,15 +2027,15 @@ button.tag[aria-pressed="true"] {
 }
 
 .layers-chip.wins {
-  color: #fff;
+  color: var(--on-ink);
   font-weight: 500;
   text-decoration: none;
 }
 
 .layers-chip.off {
-  border: 1px dashed #b5b5ae;
+  border: 1px dashed var(--dim-line);
   background: var(--ground);
-  color: #8b8f94;
+  color: var(--dim);
   text-decoration: none;
 }
 
@@ -2016,7 +2124,7 @@ button.tag[aria-pressed="true"] {
   align-items: center;
   gap: 6px 18px;
   min-height: 60px;
-  border-bottom: 1px solid #ededeb;
+  border-bottom: 1px solid var(--tag);
 }
 
 .editor-label {
@@ -2049,7 +2157,7 @@ button.tag[aria-pressed="true"] {
 .track-unsafe {
   right: 0;
   border-radius: 0 2px 2px 0;
-  background: #f3c99b;
+  background: var(--unsafe-bg);
 }
 
 .track > .track-tick {
@@ -2057,7 +2165,7 @@ button.tag[aria-pressed="true"] {
   width: 2px;
   height: 18px;
   margin-left: -1px;
-  background: #8b8f94;
+  background: var(--dim);
 }
 
 .track > .track-thumb {
@@ -2065,7 +2173,7 @@ button.tag[aria-pressed="true"] {
   width: 18px;
   height: 18px;
   margin-left: -9px;
-  border: 3px solid #fff;
+  border: 3px solid var(--card);
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--line);
 }
@@ -2119,7 +2227,7 @@ button.tag[aria-pressed="true"] {
 .editor-error {
   flex: 1 1 100%;
   padding-bottom: 8px;
-  color: #b45309;
+  color: var(--unsafe);
   font-size: 13px;
   text-align: right;
 }
@@ -2221,7 +2329,7 @@ button.tag[aria-pressed="true"] {
 }
 
 .tree-warn {
-  color: #b45309;
+  color: var(--unsafe);
 }
 
 .tree-detail {
@@ -2526,37 +2634,37 @@ button.tag[aria-pressed="true"] {
 .card-meta .material {
   padding: 2px 7px;
   border-radius: 6px;
-  background: #ededea;
+  background: var(--tag);
 }
 
 .card-meta .material.pla,
 .tag.material.pla {
-  background: #e3f1e6;
-  color: #1f5a33;
+  background: var(--pla-bg);
+  color: var(--pla);
 }
 
 .card-meta .material.petg,
 .tag.material.petg {
-  background: #e1ecf8;
-  color: #1d4e86;
+  background: var(--petg-bg);
+  color: var(--petg);
 }
 
 .card-meta .material.abs,
 .tag.material.abs {
-  background: #fbe9da;
-  color: #8a4b00;
+  background: var(--abs-bg);
+  color: var(--abs);
 }
 
 .card-meta .material.tpu,
 .tag.material.tpu {
-  background: #eee6fa;
-  color: #5b2ea6;
+  background: var(--tpu-bg);
+  color: var(--tpu);
 }
 
 .card-meta .material.eng,
 .tag.material.eng {
-  background: #ece9e2;
-  color: #4a4338;
+  background: var(--eng-bg);
+  color: var(--eng);
 }
 
 .brand-row {
@@ -2582,7 +2690,7 @@ button.tag[aria-pressed="true"] {
 .brand-tag.on {
   border: 1px solid var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .clear-colour {
@@ -2737,7 +2845,7 @@ button.tag[aria-pressed="true"] {
 }
 
 .spec-ok {
-  color: #0b6b57;
+  color: var(--ok);
 }
 
 .spec-off {
@@ -2800,7 +2908,7 @@ button.tag[aria-pressed="true"] {
 }
 
 .flow-fill.other {
-  background: #8b9096;
+  background: var(--dim);
 }
 
 .flow-fill.off {
@@ -2824,7 +2932,7 @@ button.tag[aria-pressed="true"] {
 .tuned svg {
   flex: none;
   margin-top: 1px;
-  color: #0b6b57;
+  color: var(--ok);
 }
 
 .tuned .muted {
@@ -2873,6 +2981,11 @@ button.tag[aria-pressed="true"] {
 
 .switch[aria-checked="true"] .switch-track {
   background: var(--ink);
+}
+
+/* The thumb takes the colour that reads on the track, which is pale in the dark. */
+.switch[aria-checked="true"] .switch-thumb {
+  background: var(--on-ink);
 }
 
 .switch[aria-checked="true"] .switch-thumb {
@@ -3000,7 +3113,7 @@ button.tag[aria-pressed="true"] {
 .pill.update {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 
 .pill.icon-only {
@@ -3102,5 +3215,19 @@ button.tag[aria-pressed="true"] {
 .secondary.go {
   border-color: var(--ink);
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
+}
+
+/* Appearance, in Settings: the choices sit beside the explanation, and under it in a narrow window. */
+.setting .segmented {
+  flex: none;
+  margin-right: 0;
+}
+
+div.setting {
+  flex-wrap: wrap;
+}
+
+div.setting > span:first-child {
+  flex: 1 1 180px;
 }

@@ -4,6 +4,7 @@ import { api, type Backup, type Card, type OwnFilament, type Prefs, type Shared,
 import { AddFilament } from "./AddFilament";
 import { Tree, versionNodes } from "./Tree";
 import { swatchStyle } from "./colour";
+import { setTheme, storedTheme, type Theme } from "./theme";
 
 export type Sheet =
   | { kind: "running"; retry: () => void }
@@ -62,6 +63,7 @@ export function Sheets({ sheet, studioName, slicerId, close }: Props) {
   const [query, setQuery] = useState("");
   const [updates, setUpdates] = useState(true);
   const [usage, setUsage] = useState(false);
+  const [theme, pickTheme] = useState<Theme>(storedTheme);
   const [progress, setProgress] = useState<number | null>(null);
 
   // Fields start empty for each sheet that opens, and only then: the app re-renders
@@ -668,6 +670,29 @@ export function Sheets({ sheet, studioName, slicerId, close }: Props) {
               <span className="switch-thumb" />
             </span>
           </button>
+          {!sheet.first && !sheet.review && (
+            <div className="setting">
+              <span>
+                <strong>Appearance</strong>
+                <span>Light or dark, or whichever your system is in.</span>
+              </span>
+              <div className="segmented" role="group" aria-label="Appearance">
+                {(["system", "light", "dark"] as const).map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    aria-pressed={theme === choice}
+                    onClick={() => {
+                      pickTheme(choice);
+                      setTheme(choice);
+                    }}
+                  >
+                    {choice === "system" ? "System" : choice === "light" ? "Light" : "Dark"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <details className="sent">
             <summary>See exactly what would be sent</summary>
             <pre className="selectable">{JSON.stringify(sheet.prefs.report, null, 2)}</pre>

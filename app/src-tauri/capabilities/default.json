@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "What the main window may do beyond Toona's own commands",
   "windows": ["main"],
-  "permissions": ["core:default", "opener:allow-reveal-item-in-dir"]
+  "permissions": ["core:default", "core:window:allow-set-theme", "opener:allow-reveal-item-in-dir"]
 }

@@ -40,10 +40,10 @@ const LABELS: Record<string, string> = {
 };
 
 export const LAYERS: Record<Change["layer"], { name: string; colour: string }> = {
-  manufacturer: { name: "Manufacturer", colour: "#15171A" },
-  colour: { name: "Colour", colour: "#7C3AED" },
-  community: { name: "Community", colour: "#2B4BEE" },
-  you: { name: "You", colour: "#0B6B57" },
+  manufacturer: { name: "Manufacturer", colour: "var(--kind-manufacturer)" },
+  colour: { name: "Colour", colour: "var(--kind-colour)" },
+  community: { name: "Community", colour: "var(--kind-community)" },
+  you: { name: "You", colour: "var(--kind-you)" },
 };
 
 export function settingLabel(key: string): string {

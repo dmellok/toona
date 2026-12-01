@@ -6,11 +6,11 @@ import { settingLabel } from "./Changes";
 export type Kind = "material" | "manufacturer" | "colour" | "community" | "you";
 
 export const KINDS: Record<Kind, { name: string; colour: string }> = {
-  material: { name: "Material", colour: "#6B7076" },
-  manufacturer: { name: "Manufacturer", colour: "#15171A" },
-  colour: { name: "Colour", colour: "#7C3AED" },
-  community: { name: "Community", colour: "#2B4BEE" },
-  you: { name: "You", colour: "#0B6B57" },
+  material: { name: "Material", colour: "var(--kind-material)" },
+  manufacturer: { name: "Manufacturer", colour: "var(--kind-manufacturer)" },
+  colour: { name: "Colour", colour: "var(--kind-colour)" },
+  community: { name: "Community", colour: "var(--kind-community)" },
+  you: { name: "You", colour: "var(--kind-you)" },
 };
 
 export interface TreeNode {
@@ -126,7 +126,7 @@ export function Tree({ nodes, start, action }: Props) {
                   key={node.id}
                   d={`M${x1} ${from.y} H${mid} V${to.y} H${x2}`}
                   fill="none"
-                  stroke={onPath.has(node.id) ? "#15171A" : "#C9C9C3"}
+                  style={{ stroke: onPath.has(node.id) ? "var(--ink)" : "var(--line)" }}
                   strokeWidth="2"
                 />
               );
