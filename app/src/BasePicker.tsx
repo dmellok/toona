@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, MagnifyingGlass } from "@phosphor-icons/react";
+import { found, searchWords } from "./match";
 import type { Base } from "./api";
 
 interface Props {
@@ -32,8 +33,8 @@ export function BasePicker({ auto, bases, value, recent, onPick, onClose }: Prop
   const list = useRef<HTMLUListElement>(null);
 
   const options = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = (label: string) => words.every((word) => label.toLowerCase().includes(word));
+    const words = searchWords(query);
+    const matches = (label: string) => found(words, [label]);
     const out: Option[] = [];
     const autoLabel = auto ? auto.label : "Automatic";
     if (matches(`automatic ${autoLabel}`)) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowCircleUp, CheckCircle, CloudArrowUp, GithubLogo, Warning } from "@phosphor-icons/react";
+import { found, searchWords } from "./match";
 import { api, type Backup, type Card, type OwnFilament, type Prefs, type Shared, type Update, type User } from "./api";
 import { AddFilament } from "./AddFilament";
 import { Tree, versionNodes } from "./Tree";
@@ -539,14 +540,13 @@ export function Sheets({ sheet, studioName, slicerId, close }: Props) {
       break;
 
     case "link": {
-      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const words = searchWords(query);
       // Before anything is typed, the products the name suggests come first.
       const likely = words.length ? [] : sheet.likely;
       const matches = [
         ...likely,
         ...sheet.items.filter((item) => {
-          const text = `${item.brand} ${item.name} ${item.material}`.toLowerCase();
-          return !likely.includes(item) && words.every((word) => text.includes(word));
+          return !likely.includes(item) && found(words, [item.brand, item.name, item.material]);
         }),
       ].slice(0, 40);
       body = (

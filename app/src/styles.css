@@ -3231,3 +3231,12 @@ div.setting {
 div.setting > span:first-child {
   flex: 1 1 180px;
 }
+
+/* In the selection bar: copies the ticked filaments to another printer's presets. */
+.select-bar select.add-to {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}

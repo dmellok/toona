@@ -12,6 +12,7 @@ import {
   type Edit,
   type Own,
   type Prefs,
+  type PrinterCopy,
   type Update,
   type Profile,
   type InStudio,
@@ -427,6 +428,13 @@ export default function App() {
   const addNozzles = (profileName: string, printerNames: string[], label: string) =>
     void write(async (allowSync) => {
       const result = await api.addNozzles(profileName, printerNames, borrowTuned, allowSync);
+      return { kind: "added", alias: label, colourName: label, hex: null, backup: result.backup };
+    }, syncOk);
+
+  /** Adds filaments that are in the slicer for some printers to others. */
+  const addToPrinters = (copies: PrinterCopy[], label: string) =>
+    void write(async (allowSync) => {
+      const result = await api.addToPrinters(copies, borrowTuned, allowSync);
       return { kind: "added", alias: label, colourName: label, hex: null, backup: result.backup };
     }, syncOk);
 
@@ -969,6 +977,7 @@ export default function App() {
             }}
             sharedCounts={sharedCounts}
             onAddNozzles={addNozzles}
+            onAddToPrinters={addToPrinters}
             onSeeShared={seeShared}
             onBrowse={() => setView("browse")}
             onRemove={removeProfiles}

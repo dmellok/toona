@@ -13,11 +13,11 @@ import {
   Wrench,
 } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
-import type { Added, Card, InStudio, Own, Printer } from "./api";
+import type { Added, Card, InStudio, Own, Printer, PrinterCopy } from "./api";
 import { materialTone } from "./Browse";
 import { Changes, withRange } from "./Changes";
 import { dotStyle } from "./colour";
-import { bestGuess, brandOf } from "./match";
+import { bestGuess, brandOf, found, searchWords } from "./match";
 
 /** What the person is looking at in the list. Kept by the app between visits and sessions. */
 export interface StudioFilters {
@@ -89,6 +89,8 @@ interface Props {
   onLinkNow: (links: ProductLink[]) => void;
   /** Adds a filament Toona added to more printer presets, copying the profile named. */
   onAddNozzles: (profileName: string, printerNames: string[], label: string) => void;
+  /** Adds filaments Toona added to the presets of other printers, each as a copy of a profile it has. */
+  onAddToPrinters: (copies: PrinterCopy[], label: string) => void;
   /** Shows a product in the catalogue, where what others shared for it is listed. */
   onSeeShared: (catalogueKey: string) => void;
 }
@@ -342,6 +344,7 @@ export function InStudioView({
   onLink,
   onLinkNow,
   onAddNozzles,
+  onAddToPrinters,
   onSeeShared,
 }: Props) {
   /** Null outside selection mode; otherwise the ids of the tiles ticked. */
@@ -377,8 +380,8 @@ export function InStudioView({
   const wantedNozzles = filters.nozzles.filter((n) => nozzles.includes(n));
   // Material filters are an Advanced control; one left on does nothing while they are hidden.
   const wantedMaterials = advanced ? filters.materials.filter((m) => materials.includes(m)) : [];
-  const typed = filters.query.toLowerCase().split(/\s+/).filter(Boolean);
-  const says = (text: string) => typed.every((word) => text.toLowerCase().includes(word));
+  const typed = searchWords(filters.query);
+  const says = (...fields: string[]) => found(typed, fields);
 
   const tiles = useMemo(() => {
     const found = new Map<string, Tile>();
@@ -389,7 +392,7 @@ export function InStudioView({
       if (wantedMaterials.length && !wantedMaterials.includes(entry.material ?? "")) continue;
       const brand = row.brand ?? brandOf(row.alias, brands) ?? row.alias.split(/\s+/)[0] ?? "Other";
       const product = entry.kind === "own" ? (entry.row.product ?? "") : "";
-      if (!says(`${row.alias} ${brand} ${product} ${entry.material ?? ""} ${row.printer}`)) continue;
+      if (!says(row.alias, brand, product, entry.material ?? "", row.printer)) continue;
       const id = tileId(entry);
       const tile = found.get(id);
       if (tile) tile.entries.push(entry);
@@ -431,6 +434,35 @@ export function InStudioView({
   const kinds = new Set(scoped.map((e) => e.kind));
   // Only what is on screen can be ticked; a filter change drops the rest.
   const ticked = tiles.filter((tile) => selection?.includes(tile.id));
+  /**
+   * What it takes to have the ticked filaments on a printer model too, or on every printer
+   * when none is named: for each preset a filament is not on yet, the profile to copy,
+   * which is the one for the same nozzle where the filament has it.
+   */
+  const copiesTo = (model: string | null): PrinterCopy[] => {
+    const found = new Map<string, string[]>();
+    for (const tile of ticked) {
+      if (tile.kind !== "added" || !tile.entries.every((e) => isProduct(e.row.catalogue_key))) continue;
+      const has = new Set(entries.filter((e) => e.kind === "added" && e.row.alias === tile.alias).map((e) => `${e.model}|${e.nozzle}`));
+      for (const printer of printers) {
+        if ((model && printer.model !== model) || has.has(`${printer.model}|${printer.nozzle}`)) continue;
+        has.add(`${printer.model}|${printer.nozzle}`);
+        const source = (tile.entries.find((e) => e.nozzle === printer.nozzle) ?? tile.entries[0]).row.profile_name;
+        found.set(source, [...(found.get(source) ?? []), printer.name]);
+      }
+    }
+    return [...found.entries()].map(([profile_name, names]) => ({ profile_name, printers: names }));
+  };
+  const profilesIn = (copies: PrinterCopy[]) => copies.reduce((sum, copy) => sum + copy.printers.length, 0);
+  const everywhere = selection ? copiesTo(null) : [];
+  const perModel = selection
+    ? [...new Set(printers.map((p) => p.model))].map((model) => ({ model, copies: copiesTo(model) })).filter((to) => to.copies.length > 0)
+    : [];
+  const addTicked = (copies: PrinterCopy[], where: string) => {
+    const filaments = new Set(ticked.map((tile) => tile.alias)).size;
+    onAddToPrinters(copies, `${filaments === 1 ? ticked[0].alias : `${filaments} filaments`} for ${where}`);
+    setSelection(null);
+  };
   const removeTicked = () => {
     const picked = ticked.flatMap((tile) => tile.entries);
     onRemove({
@@ -659,6 +691,29 @@ export function InStudioView({
             Select all {tiles.length} shown
           </button>
           <span className="spacer" />
+          {perModel.length > 0 && (
+            <select
+              className="secondary add-to"
+              aria-label="Add the selected filaments for more printers"
+              disabled={busy}
+              value=""
+              onChange={(event) => {
+                const to = perModel.find((other) => other.model === event.target.value);
+                if (to) addTicked(to.copies, `the ${shortModel(to.model)}`);
+                else if (event.target.value === "*") addTicked(everywhere, "every printer");
+              }}
+            >
+              <option value="" disabled>
+                Add for more printers…
+              </option>
+              {perModel.length > 1 && <option value="*">Every printer ({profilesIn(everywhere)} to add)</option>}
+              {perModel.map((to) => (
+                <option key={to.model} value={to.model}>
+                  {shortModel(to.model)} ({profilesIn(to.copies)} to add)
+                </option>
+              ))}
+            </select>
+          )}
           <button type="button" className="secondary" disabled={busy || ticked.length === 0} onClick={removeTicked}>
             <Trash size={18} aria-hidden />
             <span>Remove{ticked.length > 0 ? ` ${ticked.length}` : ""}</span>

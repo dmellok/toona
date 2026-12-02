@@ -271,6 +271,13 @@ pub struct DetailDto {
     pub blocked: Option<String>,
 }
 
+/// A filament already added, and the printer presets to add it for as well.
+#[derive(Deserialize)]
+pub struct CopyDto {
+    pub profile_name: String,
+    pub printers: Vec<String>,
+}
+
 #[derive(Deserialize)]
 pub struct InstallRequest {
     pub key: String,
@@ -1120,20 +1127,77 @@ impl Backend {
     /// Adds a filament Toona already added for one nozzle to more printer presets: the same
     /// product, colour, name and base, with what the user or the community changed carried over.
     pub fn add_nozzles(&self, profile_name: &str, printers: &[String], borrow_tuned: bool, allow_cloud_sync: bool) -> UiResult<InstallDto> {
+        let copies = [CopyDto { profile_name: profile_name.to_string(), printers: printers.to_vec() }];
+        self.copy_to_printers(&copies, borrow_tuned, allow_cloud_sync, false)
+    }
+
+    /// Adds filaments Toona already added to more printer presets, of any printer: each is a
+    /// copy of the profile named, as [`Backend::add_nozzles`] makes one. Everything is written
+    /// in one go, behind one backup. A printer a filament cannot be made for is passed over,
+    /// unless that leaves nothing to add.
+    pub fn add_to_printers(&self, copies: &[CopyDto], borrow_tuned: bool, allow_cloud_sync: bool) -> UiResult<InstallDto> {
+        self.copy_to_printers(copies, borrow_tuned, allow_cloud_sync, true)
+    }
+
+    fn copy_to_printers(&self, copies: &[CopyDto], borrow_tuned: bool, allow_cloud_sync: bool, lenient: bool) -> UiResult<InstallDto> {
         let studio = self.studio()?;
         let catalogue = self.load_catalogue(Refresh::IfMissing)?;
         let manifest = self.manifest();
+        let mut planned = Vec::new();
+        let mut profiles = Vec::new();
+        let mut alias = String::new();
+        let mut failed = None;
+        for copy in copies {
+            for printer in &copy.printers {
+                match self.plan_copy(&studio, &catalogue, &manifest, &copy.profile_name, printer, borrow_tuned, allow_cloud_sync) {
+                    Ok((name, one, described)) => {
+                        alias = name;
+                        planned.extend(one);
+                        profiles.extend(described);
+                    }
+                    Err(error) if lenient => failed = Some(error),
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        if let (true, Some(error)) = (planned.is_empty(), failed) {
+            return Err(error);
+        }
+        let options = InstallOptions { confirm_cloud_sync: allow_cloud_sync, dry_run: false };
+        let report = install::install(&studio.slicer, &studio.conf, &self.dirs, &planned, options)?;
+        Ok(InstallDto {
+            alias,
+            dry_run: report.dry_run,
+            profiles,
+            files: report.files.iter().map(|f| f.display().to_string()).collect(),
+            backup: report.backup.map(|b| b.display().to_string()),
+            will_cloud_sync: report.will_cloud_sync,
+        })
+    }
+
+    /// Plans one copy of an added filament for one more printer preset.
+    #[allow(clippy::too_many_arguments)]
+    fn plan_copy(
+        &self,
+        studio: &Studio,
+        catalogue: &Catalogue,
+        manifest: &Manifest,
+        profile_name: &str,
+        printer: &str,
+        borrow_tuned: bool,
+        allow_cloud_sync: bool,
+    ) -> UiResult<(String, Vec<PlannedProfile>, Vec<PlannedDto>)> {
         let source = manifest
             .profiles
             .iter()
             .find(|p| p.slicer == self.kind().id() && p.profile_name == profile_name)
             .ok_or_else(|| UiError::from(Error::NotInstalled(profile_name.to_string())))?;
-        let filament = find_by_key(&catalogue, &source.catalogue_key)?;
+        let filament = find_by_key(catalogue, &source.catalogue_key)?;
         let json = source.profile_file();
         let recipe = source
             .recipe
             .clone()
-            .or_else(|| recover_recipe(&studio, &catalogue, &source.catalogue_key, &source.printer, json?));
+            .or_else(|| recover_recipe(studio, catalogue, &source.catalogue_key, &source.printer, json?));
         // Which colour it is: the one whose usual name it has, or else the one of its colour.
         let hex = json.and_then(|path| Facts::read(path).hex);
         let variant = filament
@@ -1143,52 +1207,37 @@ impl Backend {
             .or_else(|| filament.variants.iter().find(|v| hex.is_some() && clean_hex(v.color_hex.as_deref()) == hex));
         let base = recipe.as_ref().map(|r| preset_alias(&r.parent).to_string());
 
-        let mut planned = Vec::new();
-        let mut profiles = Vec::new();
-        for printer in printers {
-            let request = |base: Option<String>| InstallRequest {
-                key: filament.key.clone(),
-                variant: variant.map(|v| v.name.clone()),
-                printers: vec![printer.clone()],
-                base,
-                alias: Some(source.alias.clone()),
-                borrow_tuned,
-                allow_cloud_sync,
-                dry_run: false,
-            };
-            // The same base where this nozzle has it; otherwise the one Toona would pick.
-            let (_, mut one, described) = match self.plan(&studio, &catalogue, &request(base.clone())) {
-                Ok(done) => done,
-                Err(_) if base.is_some() => self.plan(&studio, &catalogue, &request(None))?,
-                Err(error) => return Err(error),
-            };
-            for item in &mut one {
-                let Some(new) = item.recipe.as_mut() else { continue };
-                let carried = recipe.iter().flat_map(|r| &r.changes).filter(|c| matches!(c.layer, Layer::Community | Layer::You));
-                for change in carried {
-                    // Only settings this nozzle's profile has, shaped the way it holds them.
-                    let Some(current) = item.profile.settings.get(&change.key).cloned() else { continue };
-                    let value = single(&change.to).map_or_else(|| change.to.clone(), |text| filled(&current, text));
-                    let from = new.changes.iter().find(|c| c.key == change.key).map_or(Some(current), |c| c.from.clone());
-                    new.changes.retain(|c| c.key != change.key);
-                    new.changes.push(toona_core::Change { key: change.key.clone(), layer: change.layer, from, to: value.clone() });
-                    item.profile.settings.insert(change.key.clone(), value);
-                }
-                new.changes.sort_by(|a, b| a.key.cmp(&b.key));
+        let request = |base: Option<String>| InstallRequest {
+            key: filament.key.clone(),
+            variant: variant.map(|v| v.name.clone()),
+            printers: vec![printer.to_string()],
+            base,
+            alias: Some(source.alias.clone()),
+            borrow_tuned,
+            allow_cloud_sync,
+            dry_run: false,
+        };
+        // The same base where this printer has it; otherwise the one Toona would pick.
+        let (_, mut one, described) = match self.plan(studio, catalogue, &request(base.clone())) {
+            Ok(done) => done,
+            Err(_) if base.is_some() => self.plan(studio, catalogue, &request(None))?,
+            Err(error) => return Err(error),
+        };
+        for item in &mut one {
+            let Some(new) = item.recipe.as_mut() else { continue };
+            let carried = recipe.iter().flat_map(|r| &r.changes).filter(|c| matches!(c.layer, Layer::Community | Layer::You));
+            for change in carried {
+                // Only settings this printer's profile has, shaped the way it holds them.
+                let Some(current) = item.profile.settings.get(&change.key).cloned() else { continue };
+                let value = single(&change.to).map_or_else(|| change.to.clone(), |text| filled(&current, text));
+                let from = new.changes.iter().find(|c| c.key == change.key).map_or(Some(current), |c| c.from.clone());
+                new.changes.retain(|c| c.key != change.key);
+                new.changes.push(toona_core::Change { key: change.key.clone(), layer: change.layer, from, to: value.clone() });
+                item.profile.settings.insert(change.key.clone(), value);
             }
-            planned.extend(one);
-            profiles.extend(described);
+            new.changes.sort_by(|a, b| a.key.cmp(&b.key));
         }
-        let options = InstallOptions { confirm_cloud_sync: allow_cloud_sync, dry_run: false };
-        let report = install::install(&studio.slicer, &studio.conf, &self.dirs, &planned, options)?;
-        Ok(InstallDto {
-            alias: source.alias.clone(),
-            dry_run: report.dry_run,
-            profiles,
-            files: report.files.iter().map(|f| f.display().to_string()).collect(),
-            backup: report.backup.map(|b| b.display().to_string()),
-            will_cloud_sync: report.will_cloud_sync,
-        })
+        Ok((source.alias.clone(), one, described))
     }
 
     /// Turns imported profiles into custom filaments the AMS can use. The originals are kept.

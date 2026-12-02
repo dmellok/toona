@@ -147,6 +147,16 @@ async fn add_nozzles(
 }
 
 #[tauri::command]
+async fn add_to_printers(
+    backend: Shared<'_>,
+    copies: Vec<api::CopyDto>,
+    borrow_tuned: bool,
+    allow_cloud_sync: bool,
+) -> UiResult<api::InstallDto> {
+    blocking(&backend, move |b| b.add_to_printers(&copies, borrow_tuned, allow_cloud_sync)).await
+}
+
+#[tauri::command]
 async fn fix_imported(
     backend: Shared<'_>,
     names: Vec<String>,
@@ -370,6 +380,7 @@ pub fn run() {
             backups,
             restore_backup,
             add_nozzles,
+            add_to_printers,
             fix_imported,
             barcode,
             account,

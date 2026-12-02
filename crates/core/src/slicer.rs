@@ -286,7 +286,7 @@ impl Slicer {
 
     /// The slicer's config folder in its standard location for this OS:
     /// `%AppData%\<Name>`, `~/Library/Application Support/<Name>` or `~/.config/<Name>`.
-    /// On Linux a Flatpak install keeps its own, which is used when the standard one is absent.
+    /// On Linux a Flatpak or Snap install keeps its own, which is used when the standard one is absent.
     pub fn detect(kind: SlicerKind) -> Result<Self> {
         let base = directories::BaseDirs::new()
             .ok_or_else(|| Error::Other("could not determine the home directory".into()))?;
@@ -294,12 +294,35 @@ impl Slicer {
             let others = kind.other_folder_names().iter();
             others.filter_map(|name| Self::under(kind, &base.config_dir().join(name)).ok()).next().ok_or(missing)
         });
-        let Some(flatpak_id) = kind.flatpak_id().filter(|_| standard.is_err() && cfg!(target_os = "linux")) else {
+        if standard.is_ok() || !cfg!(target_os = "linux") {
             return standard;
+        }
+        // Report the standard place when it is in none of them: it is where people look first.
+        Self::sandboxed(kind, base.home_dir()).or(standard)
+    }
+
+    /// The settings folder of a slicer installed as a Flatpak or a Snap, each of which keeps
+    /// an app's settings in a folder of its own under the home folder. The Flatpak Toona
+    /// knows the slicer by is tried first; after it, any app that has the slicer's folder,
+    /// since a slicer's Flatpak can be published under more than one name.
+    fn sandboxed(kind: SlicerKind, home: &Path) -> Result<Self> {
+        let names = || std::iter::once(kind.folder_name()).chain(kind.other_folder_names().iter().copied());
+        let apps = |within: &Path| -> Vec<PathBuf> {
+            let mut found: Vec<PathBuf> = fs::read_dir(within)
+                .map(|entries| entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect())
+                .unwrap_or_default();
+            found.sort();
+            found
         };
-        let flatpak = base.home_dir().join(".var/app").join(flatpak_id).join("config").join(kind.folder_name());
-        // Report the standard place when neither is there: it is where people look first.
-        Self::at(kind, flatpak).or(standard)
+        let flatpaks = home.join(".var/app");
+        let known = kind.flatpak_id().map(|id| flatpaks.join(id));
+        let mut places: Vec<PathBuf> = known.iter().cloned().chain(apps(&flatpaks)).map(|app| app.join("config")).collect();
+        places.extend(apps(&home.join("snap")).into_iter().map(|app| app.join("current/.config")));
+        places
+            .iter()
+            .flat_map(|place| names().map(move |name| place.join(name)))
+            .find_map(|folder| Self::under(kind, &folder).ok())
+            .ok_or_else(|| Error::SlicerNotFound { slicer: kind.display_name(), path: flatpaks })
     }
 
     /// The settings folder at `folder`, or for a slicer that keeps one per version, the
@@ -560,6 +583,27 @@ impl Slicer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flatpak_or_snap_is_found_whatever_name_it_is_published_under() {
+        let settings = |folder: PathBuf| {
+            fs::create_dir_all(folder.join("system")).unwrap();
+            folder
+        };
+        // A Flatpak under a name Toona has not heard of.
+        let home = tempfile::tempdir().unwrap();
+        let renamed = settings(home.path().join(".var/app/com.example.OrcaSlicer/config/OrcaSlicer"));
+        assert_eq!(Slicer::sandboxed(SlicerKind::OrcaSlicer, home.path()).unwrap().config_dir, renamed);
+        // The one it knows comes first.
+        let known = settings(home.path().join(".var/app/io.github.softfever.OrcaSlicer/config/OrcaSlicer"));
+        assert_eq!(Slicer::sandboxed(SlicerKind::OrcaSlicer, home.path()).unwrap().config_dir, known);
+        // Another slicer's Flatpak is not this one's.
+        assert!(Slicer::sandboxed(SlicerKind::BambuStudio, home.path()).is_err());
+
+        let home = tempfile::tempdir().unwrap();
+        let snap = settings(home.path().join("snap/bambu-studio/current/.config/BambuStudio"));
+        assert_eq!(Slicer::sandboxed(SlicerKind::BambuStudio, home.path()).unwrap().config_dir, snap);
+    }
 
     #[test]
     fn a_picked_folder_may_be_the_settings_folder_the_one_above_or_one_inside() {

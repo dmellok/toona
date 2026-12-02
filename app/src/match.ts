@@ -58,3 +58,22 @@ export function brandOf(name: string, brands: string[]): string | null {
   }
   return best;
 }
+
+/** The words of a search, as typed. */
+export const searchWords = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);
+
+const bare = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Whether every word typed is somewhere in the fields. Spaces and punctuation inside a
+ * name are forgiven, so "addnorth" finds Add:North and "polylite" finds Poly Lite.
+ */
+export function found(words: string[], fields: string[]): boolean {
+  const text = fields.join(" ").toLowerCase();
+  const bared = fields.map(bare);
+  return words.every((word) => {
+    if (text.includes(word)) return true;
+    const key = bare(word);
+    return key.length >= 3 && bared.some((field) => field.includes(key));
+  });
+}

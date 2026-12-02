@@ -364,6 +364,12 @@ export function asUiError(error: unknown): UiError {
 const inApp = "__TAURI_INTERNALS__" in window;
 
 /** What the person chose about update checks and usage numbers. */
+/** A filament already in the slicer, and the printer presets to add it for as well. */
+export interface PrinterCopy {
+  profile_name: string;
+  printers: string[];
+}
+
 export interface Prefs {
   /** The first-run question was answered. */
   asked: boolean;
@@ -604,6 +610,11 @@ export const api = {
   addNozzles: (profileName: string, printers: string[], borrowTuned: boolean, allowCloudSync: boolean): Promise<InstallResult> =>
     inApp
       ? invoke("add_nozzles", { profileName, printers, borrowTuned, allowCloudSync })
+      : mockWrite(allowCloudSync, "install-dry"),
+  /** Adds filaments Toona added to more printer presets, of any printer, in one go. */
+  addToPrinters: (copies: PrinterCopy[], borrowTuned: boolean, allowCloudSync: boolean): Promise<InstallResult> =>
+    inApp
+      ? invoke("add_to_printers", { copies, borrowTuned, allowCloudSync })
       : mockWrite(allowCloudSync, "install-dry"),
   fixImported: (names: string[], allowCloudSync: boolean): Promise<InstallResult> =>
     inApp

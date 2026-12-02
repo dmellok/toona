@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowsClockwise, Check, MagnifyingGlass, Plus, X } from "@phosphor-icons/react";
+import { found, searchWords } from "./match";
 import { api, type BarcodeMatch, type Card } from "./api";
 import { fill } from "./colour";
 import { useNearEnd } from "./useNearEnd";
@@ -143,13 +144,12 @@ export function Browse(props: Props) {
       const keys = new Set(scanned?.code === code ? scanned.matches.map((m) => m.key) : []);
       return items.filter((item) => keys.has(item.key));
     }
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = searchWords(query);
     return ofClass.filter((item) => {
       if (material && item.material !== material) return false;
       if (brands.length && !brands.includes(item.brand)) return false;
       if (!words.length) return true;
-      const hay = `${item.brand} ${item.name} ${item.material}`.toLowerCase();
-      return words.every((word) => hay.includes(word));
+      return found(words, [item.brand, item.name, item.material]);
     });
   }, [items, ofClass, query, material, brands, isBarcode, scanned, code]);
 
