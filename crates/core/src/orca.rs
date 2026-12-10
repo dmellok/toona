@@ -139,9 +139,31 @@ pub(crate) fn load(system_dir: &Path) -> Result<Loaded> {
     }
     machines.sort_by(|a, b| a.name.cmp(&b.name));
     machines.dedup_by(|a, b| a.name == b.name);
+    list_twins_apart(&mut machines);
 
     let version = version.ok_or_else(|| Error::Other(format!("the presets in {} have no version", system_dir.display())))?;
     Ok(Loaded { version, filaments, machines })
+}
+
+/// Some vendors have more than one printer of a model and nozzle: Sovol's SV06 with and
+/// without its high-speed nozzle, Raise3D's Pro3 for the left extruder, the right and both.
+/// Listed under the model they could not be told apart, so the one with the plainest name
+/// stays there and each of the others is listed as a printer of its own, under its own name.
+fn list_twins_apart(machines: &mut [MachinePreset]) {
+    let mut plainest: HashMap<(String, String), (usize, String)> = HashMap::new();
+    for machine in machines.iter() {
+        let rank = (machine.name.len(), machine.name.clone());
+        let kept = plainest.entry((machine.model.clone(), machine.nozzle.clone())).or_insert_with(|| rank.clone());
+        if rank < *kept {
+            *kept = rank;
+        }
+    }
+    for machine in machines.iter_mut() {
+        let kept = &plainest[&(machine.model.clone(), machine.nozzle.clone())];
+        if kept.1 != machine.name {
+            machine.model = machine.name.clone();
+        }
+    }
 }
 
 /// A printer preset the user made, with the name of the system preset it was made from
@@ -677,6 +699,48 @@ mod tests {
                 ("Maker Plus 0.4 nozzle", "Maker Plus", "0.4"),
                 ("Maker Plus 0.4 nozzle - Local", "Maker Plus 0.4 nozzle - Local", "0.4"),
                 ("Maker Plus 0.6 nozzle", "Maker Plus", "0.6"),
+            ]
+        );
+    }
+
+    #[test]
+    fn printers_of_one_model_and_nozzle_are_listed_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let system = dir.path().join("system");
+        let machines = dir.path().join("user/default/machine");
+        fs::create_dir_all(system.join("Maker/machine")).unwrap();
+        fs::create_dir_all(&machines).unwrap();
+        fs::write(system.join("Maker.json"), r#"{ "name": "Maker", "version": "01.02.03.04" }"#).unwrap();
+        let write = |file: &str, name: &str, nozzle: &str| {
+            let text = format!(
+                r#"{{ "type": "machine", "name": "{name}", "instantiation": "true", "printer_model": "Maker Plus", "printer_variant": "{nozzle}" }}"#
+            );
+            fs::write(system.join("Maker/machine").join(file), text).unwrap();
+        };
+        // As Sovol has its SV06: the same printer and nozzle size twice, one of them high-speed.
+        write("04.json", "Maker Plus 0.4 nozzle", "0.4");
+        write("04hs.json", "Maker Plus 0.4 High-Speed nozzle", "0.4");
+        write("06.json", "Maker Plus 0.6 nozzle", "0.6");
+        fs::write(
+            machines.join("Fast one.json"),
+            r#"{ "name": "Fast one", "from": "User", "inherits": "Maker Plus 0.4 High-Speed nozzle" }"#,
+        )
+        .unwrap();
+
+        let library = crate::system::SystemLibrary::load_orca(&system, Some(&machines)).unwrap();
+        let found: Vec<(&str, &str, &str, &str)> = library
+            .machines()
+            .iter()
+            .map(|machine| (machine.name.as_str(), machine.model.as_str(), machine.nozzle.as_str(), machine.model_id.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("Fast one", "Fast one", "0.4", "Maker Plus 0.4 High-Speed nozzle"),
+                // Still the model the slicer's settings name, which is how it is known to be set up.
+                ("Maker Plus 0.4 High-Speed nozzle", "Maker Plus 0.4 High-Speed nozzle", "0.4", "Maker Plus"),
+                ("Maker Plus 0.4 nozzle", "Maker Plus", "0.4", "Maker Plus"),
+                ("Maker Plus 0.6 nozzle", "Maker Plus", "0.6", "Maker Plus"),
             ]
         );
     }
