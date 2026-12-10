@@ -410,19 +410,22 @@ export default function App() {
   }
 
   /** Takes profiles out by their full names, behind one backup: Toona's and the person's own. */
-  const removeProfiles = ({ profileNames, label, own, synced }: Removal) =>
+  const removeProfiles = ({ profileNames, label, own, synced, one }: Removal) => {
+    const take = (names: string[], what: string) => () =>
+      write(async () => {
+        const result = await api.removeMany(names);
+        const backup = result.backup;
+        return { kind: "removed", label: what, stillInCloud: result.cloud_synced.length > 0, undo: backup ? () => void restoreNow(backup) : null };
+      }, true);
     setSheet({
       kind: "confirm-remove",
       label,
       own,
       synced,
-      confirm: () =>
-        write(async () => {
-          const result = await api.removeMany(profileNames);
-          const backup = result.backup;
-          return { kind: "removed", label, stillInCloud: result.cloud_synced.length > 0, undo: backup ? () => void restoreNow(backup) : null };
-        }, true),
+      confirm: take(profileNames, label),
+      one: one ? { nozzles: one.nozzles, confirm: take(one.profileNames, one.label) } : undefined,
     });
+  };
 
   /** Adds a filament that is in the slicer for one nozzle to more of them. */
   const addNozzles = (profileName: string, printerNames: string[], label: string) =>

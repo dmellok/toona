@@ -12,7 +12,15 @@ export type Sheet =
   | { kind: "sync"; confirm: (dontAsk: boolean) => void }
   | { kind: "added"; alias: string; colourName: string; hex: string | null; backup: string | null }
   | { kind: "fixed"; names: string[] }
-  | { kind: "confirm-remove"; label: string; own?: boolean; synced?: boolean; confirm: () => void }
+  | {
+      kind: "confirm-remove";
+      label: string;
+      own?: boolean;
+      synced?: boolean;
+      confirm: () => void;
+      /** Offered for a filament with several nozzles: take out only the profile shown. */
+      one?: { nozzles: string; confirm: () => void };
+    }
   | { kind: "removed"; label: string; stillInCloud: boolean; undo?: (() => void) | null }
   | { kind: "backups"; backups: Backup[]; restore: (backup: Backup) => void }
   | { kind: "confirm-restore"; backup: Backup; confirm: () => void }
@@ -238,12 +246,18 @@ export function Sheets({ sheet, studioName, slicerId, close }: Props) {
               good, delete it inside {studioName} instead.
             </p>
           )}
+          {sheet.one && <p>Or take out only the {sheet.one.nozzles} profile, and keep the other nozzles.</p>}
           <div className="sheet-buttons">
             <button type="button" autoFocus onClick={close}>
               Cancel
             </button>
+            {sheet.one && (
+              <button type="button" className="secondary" onClick={sheet.one.confirm}>
+                Only {sheet.one.nozzles}
+              </button>
+            )}
             <button type="button" className="go" onClick={sheet.confirm}>
-              {sheet.own ? "Delete" : "Remove"}
+              {sheet.one ? `${sheet.own ? "Delete" : "Remove"} all` : sheet.own ? "Delete" : "Remove"}
             </button>
           </div>
         </>

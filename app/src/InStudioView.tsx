@@ -59,6 +59,8 @@ export interface Removal {
   own: boolean;
   /** The slicer's cloud holds a copy of some of it, so it will come back. */
   synced: boolean;
+  /** For a filament with several nozzles: the one profile shown, which can be taken out alone. */
+  one?: { profileNames: string[]; label: string; nozzles: string; synced: boolean } | null;
 }
 
 interface Props {
@@ -177,11 +179,23 @@ function FilamentTile({ tile, showModel, missing, selected, onSelect, busy, adva
     row.max_flow && `${row.max_flow} mm³/s`,
   ].filter(Boolean);
   const synced = tile.entries.every((e) => e.row.synced);
+  // The profile shown, with every nozzle it stands for: a PrusaSlicer preset can serve several.
+  const shown = tile.entries.filter((e) => e.row.profile_name === row.profile_name);
+  const shownNozzles = [...new Set(shown.map((e) => e.nozzle).filter(Boolean))].join(", ");
   const removal: Removal = {
     profileNames: names,
     label,
     own: tile.kind === "own",
     synced: tile.entries.some((e) => e.row.synced),
+    one:
+      names.length > 1
+        ? {
+            profileNames: [row.profile_name],
+            label: shownNozzles ? `${tile.alias} (${shownNozzles} mm)` : tile.alias,
+            nozzles: shownNozzles ? `${shownNozzles} mm` : "this profile",
+            synced: shown.some((e) => e.row.synced),
+          }
+        : null,
   };
 
   return (
